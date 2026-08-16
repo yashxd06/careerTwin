@@ -1,4 +1,5 @@
-from typing import List, Literal
+from datetime import datetime
+from typing import Any, List, Literal, Optional
 from pydantic import BaseModel, Field, ConfigDict, computed_field, field_validator
 
 class CompetencyModel(BaseModel):
@@ -90,3 +91,34 @@ class JobDescriptionData(BaseModel):
                 f"requiring {self.YearsOfExperience} years of experience. "
                 f"Key skills required: {skills_str}. "
                 f"Key responsibilities include: {resp_str}.")
+
+
+# ---------------------------------------------------------------------------
+# Persistence-layer schemas
+# ---------------------------------------------------------------------------
+
+class ProfileCreateSchema(BaseModel):
+    user_id: str
+    current_skills: List[str]
+    academic_background: str
+
+
+class ProfileResponseSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    user_id: str
+    current_skills: Any
+    academic_background: Optional[str]
+    created_at: datetime
+
+
+class GapAnalysisLogResponseSchema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    profile_id: str
+    target_job_id: str
+    analysis_result: Optional[Any]
+    created_at: datetime
+

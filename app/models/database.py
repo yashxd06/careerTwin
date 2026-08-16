@@ -1,0 +1,86 @@
+from datetime import datetime, timezone
+from typing import Optional, List
+
+from sqlalchemy import String, DateTime, ForeignKey, JSON
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+# ---------------------------------------------------------------------------
+# Hybrid JSON type: uses JSONB on PostgreSQL, plain JSON on SQLite
+# ---------------------------------------------------------------------------
+JsonVariant = JSON().with_variant(JSONB(), "postgresql")
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+# ---------------------------------------------------------------------------
+# Models
+# ---------------------------------------------------------------------------
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    email: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    # One-to-many: User → CandidateProfile
+    profiles: Mapped[List["CandidateProfile"]] = relationship(
+        "CandidateProfile",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
+
+class CandidateProfile(Base):
+    __tablename__ = "candidate_profiles"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey("users.id"), nullable=False, index=True
+    )
+    current_skills: Mapped[Optional[dict]] = mapped_column(JsonVariant, nullable=True)
+    academic_background: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    # Many-to-one: CandidateProfile → User
+    user: Mapped["User"] = relationship("User", back_populates="profiles")
+
+    # One-to-many: CandidateProfile → GapAnalysisLog
+    gap_analysis_logs: Mapped[List["GapAnalysisLog"]] = relationship(
+        "GapAnalysisLog",
+        back_populates="profile",
+        cascade="all, delete-orphan",
+    )
+
+
+class GapAnalysisLog(Base):
+    __tablename__ = "gap_analysis_logs"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    profile_id: Mapped[str] = mapped_column(
+        String, ForeignKey("candidate_profiles.id"), nullable=False, index=True
+    )
+    target_job_id: Mapped[str] = mapped_column(String, nullable=False)
+    analysis_result: Mapped[Optional[dict]] = mapped_column(JsonVariant, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    # Many-to-one: GapAnalysisLog → CandidateProfile
+    profile: Mapped["CandidateProfile"] = relationship(
+        "CandidateProfile", back_populates="gap_analysis_logs"
+    )

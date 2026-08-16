@@ -4,10 +4,19 @@ load_dotenv()
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from app.routers import analysis
+from app.api.v1 import profiles
 from app.services.dataset_service import load_all_valid_jobs
+from app.db.session import engine
+from app.models.database import Base
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # --- DB table initialisation ---
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    print("Database tables created / verified.")
+
+    # --- Dataset loading (unchanged) ---
     print("Loading job dataset...")
     try:
         ingestion_result = load_all_valid_jobs("data/jobs.json")
@@ -21,3 +30,4 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Career Digital Twin API", lifespan=lifespan)
 
 app.include_router(analysis.router, prefix="/api/v1")
+app.include_router(profiles.router, prefix="/api/v1")
