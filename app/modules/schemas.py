@@ -1,0 +1,92 @@
+from typing import List, Literal
+from pydantic import BaseModel, Field, ConfigDict, computed_field, field_validator
+
+class CompetencyModel(BaseModel):
+    competency_name: str = Field(
+        ...,
+        description="The name of the core competency being evaluated (e.g., 'System Design')."
+    )
+    required_level: Literal["Beginner", "Intermediate", "Advanced", "Expert"] = Field(
+        ...,
+        description="The required proficiency level for the role."
+    )
+    candidate_level: Literal["Beginner", "Intermediate", "Advanced", "Expert"] = Field(
+        ...,
+        description="The candidate's assessed proficiency level."
+    )
+    status: Literal["Gap", "Met", "Exceeds", "Partial"] = Field(
+        ...,
+        description="The evaluation status of the competency."
+    )
+    missing_keywords: List[str] = Field(
+        ...,
+        description="A list of keywords related to the competency that were missing in the candidate's profile."
+    )
+
+class RoadmapModel(BaseModel):
+    priority: Literal["Low", "Medium", "High", "Critical"] = Field(
+        ...,
+        description="The priority level of learning this topic."
+    )
+    topic: str = Field(
+        ...,
+        description="The topic or skill the candidate needs to learn."
+    )
+    estimated_weeks: int = Field(
+        ...,
+        description="Estimated time in weeks required to learn the topic."
+    )
+    justification: str = Field(
+        ...,
+        description="Reasoning for why this topic is recommended."
+    )
+
+class GapAnalysisResponse(BaseModel):
+    target_role: str = Field(
+        ...,
+        description="The job role being analyzed against the candidate's profile."
+    )
+    readiness_band: Literal["Early Stage", "Developing", "Role Ready", "Highly Qualified"] = Field(
+        ...,
+        description="Qualitative evaluation of candidate readiness based on competency coverage."
+    )
+    analysis_confidence: Literal["Low", "Medium", "High"] = Field(
+        ...,
+        description="Confidence level based on the completeness of the candidate profile and job description data provided."
+    )
+    core_competencies: List[CompetencyModel] = Field(
+        ...,
+        description="A list of core competencies and their evaluation."
+    )
+    learning_roadmap: List[RoadmapModel] = Field(
+        ...,
+        description="A proposed learning roadmap to bridge any identified gaps."
+    )
+    ai_confidence_disclaimer: Literal["This analysis is AI-generated based on semantic matching and does not represent internal company hiring algorithms."] = Field(description="Must exactly match the literal disclaimer string.")
+
+class JobDescriptionData(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    JobID: str
+    Title: str = Field(...)
+    ExperienceLevel: str
+    YearsOfExperience: str
+    Skills: List[str]
+    Responsibilities: List[str]
+    Keywords: List[str]
+    
+    @field_validator("JobID", mode="before")
+    @classmethod
+    def convert_job_id_to_str(cls, v):
+        return str(v)
+        
+    @computed_field
+    @property
+    def description_text(self) -> str:
+        skills_str = ", ".join(self.Skills) if self.Skills else "not specified"
+        resp_str = ", ".join(self.Responsibilities) if self.Responsibilities else "not specified"
+        
+        return (f"This is a {self.Title} role at the {self.ExperienceLevel} level, "
+                f"requiring {self.YearsOfExperience} years of experience. "
+                f"Key skills required: {skills_str}. "
+                f"Key responsibilities include: {resp_str}.")
