@@ -4,42 +4,55 @@ import { useState } from "react";
 import { useCurrentUser } from "@/contexts/CurrentUserContext";
 import ProfileCompletionForm from "@/components/ProfileCompletionForm";
 import RecommendationsView from "@/components/RecommendationsView";
+import GapAnalysisView from "@/components/GapAnalysisView";
+import { analyzeGap, type JobRecommendation, type GapAnalysisResponse } from "@/lib/api";
 
-/**
- * Dashboard — Phase 2.
- *
- * Gate logic:
- *   - profileComplete === false  →  show ProfileCompletionForm
- *   - profileComplete === true   →  show recommendations view
- *
- * profileComplete is initialised to false if current_skills is empty in the
- * session. This handles both newly created accounts AND pre-existing Phase 1
- * accounts that were created with empty skills.
- *
- * NOTE: current_skills is not persisted in UserSession/localStorage — we use
- * a simple boolean flag in component state, set to true after a successful PUT.
- * On next login the user will pass through the gate again only if they haven't
- * filled in skills (the backend still has them empty). In Phase 3 we should
- * persist the profile state in the session or fetch it on load.
- */
+type AnalysisState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "success"; data: GapAnalysisResponse }
+  | { status: "error"; message: string };
+
 export default function DashboardPage() {
   const { session, logout } = useCurrentUser();
 
-  // The backend returns ProfileResponse after PUT; we track completion locally.
-  // Start as "complete" only if somehow skills were pre-populated (not possible
-  // in current flow — all onboarding profiles start empty).
   const [profileComplete, setProfileComplete] = useState(false);
+  const [selectedJob, setSelectedJob] = useState<JobRecommendation | null>(null);
+  const [analysisState, setAnalysisState] = useState<AnalysisState>({ status: "idle" });
 
   if (!session) return null;
 
-  function handleProfileComplete(_skills: string[], _background: string) {
+  function handleProfileComplete() {
     setProfileComplete(true);
+  }
+
+  function handleSelectJob(job: JobRecommendation | null) {
+    setSelectedJob(job);
+    // Clear previous analysis when selection changes
+    setAnalysisState({ status: "idle" });
+  }
+
+  async function handleAnalyse() {
+    if (!selectedJob) return;
+    setAnalysisState({ status: "loading" });
+    try {
+      const data = await analyzeGap({
+        candidate_id: session!.profile_id,
+        target_job_id: selectedJob.id,
+      });
+      setAnalysisState({ status: "success", data });
+    } catch (err) {
+      setAnalysisState({
+        status: "error",
+        message: err instanceof Error ? err.message : "Analysis failed. Please try again.",
+      });
+    }
   }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900">
       {/* Top nav */}
-      <header className="border-b border-white/5 px-6 py-4 flex items-center justify-between">
+      <header className="border-b border-white/5 px-6 py-4 flex items-center justify-between sticky top-0 z-10 bg-slate-900/80 backdrop-blur-sm">
         <div className="flex items-center gap-2">
           <span className="text-white font-bold text-sm tracking-tight">Career Digital Twin</span>
           <span className="text-slate-600 text-xs">/ dashboard</span>
@@ -73,22 +86,93 @@ export default function DashboardPage() {
                 Welcome, <span className="text-indigo-400">{session.name ?? "there"}</span>
               </h1>
               <p className="text-sm text-slate-400 mt-1">
-                Here are the roles that best match your profile.
+                Select a role below to analyse your fit.
               </p>
             </div>
 
-            {/* Recommendations */}
-            <RecommendationsView candidateId={session.profile_id} />
+            {/* Recommendations list */}
+            <RecommendationsView
+              candidateId={session.profile_id}
+              selectedJob={selectedJob}
+              onSelectJob={handleSelectJob}
+            />
 
-            {/* Debug panel — collapsed, useful for Phase 3 wiring */}
-            <details className="text-xs text-slate-600 border border-white/5 rounded-lg p-4">
-              <summary className="cursor-pointer hover:text-slate-400 transition-colors">
-                Session debug info
-              </summary>
-              <pre className="mt-3 font-mono whitespace-pre-wrap break-all text-slate-500">
-                {JSON.stringify(session, null, 2)}
-              </pre>
-            </details>
+            {/* Analyse button — appears once a job is selected */}
+            {selectedJob && (
+              <div className="rounded-xl bg-white/5 border border-white/10 px-5 py-4 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-500 uppercase tracking-wide font-medium mb-0.5">
+                    Selected role
+                  </p>
+                  <p className="text-sm font-semibold text-white truncate">{selectedJob.title}</p>
+                </div>
+                <button
+                  onClick={handleAnalyse}
+                  disabled={analysisState.status === "loading"}
+                  className="flex-shrink-0 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500
+                             text-sm font-semibold text-white
+                             disabled:opacity-50 disabled:cursor-not-allowed
+                             focus:outline-none focus:ring-2 focus:ring-indigo-500
+                             transition-all duration-150 active:scale-[0.98]"
+                >
+                  {analysisState.status === "loading" ? "Analysing…" : "Analyse this role →"}
+                </button>
+              </div>
+            )}
+
+            {/* Loading state — intentionally verbose so it's clearly not frozen */}
+            {analysisState.status === "loading" && (
+              <div className="rounded-2xl bg-indigo-500/5 border border-indigo-500/20 px-6 py-10 flex flex-col items-center gap-4 text-center">
+                <div className="relative w-14 h-14">
+                  <div className="absolute inset-0 rounded-full border-2 border-indigo-500/20" />
+                  <div className="absolute inset-0 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
+                  <span className="absolute inset-0 flex items-center justify-center text-xl">🤖</span>
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-indigo-300">
+                    Gemini is analysing your profile…
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    This typically takes 5–15 seconds. Hang tight.
+                  </p>
+                </div>
+                <div className="flex gap-1.5 mt-2">
+                  {[0, 1, 2].map((i) => (
+                    <div
+                      key={i}
+                      className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-bounce"
+                      style={{ animationDelay: `${i * 0.15}s` }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Error state with retry */}
+            {analysisState.status === "error" && (
+              <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-5 py-4 flex items-start gap-3">
+                <span className="text-red-400 text-lg flex-shrink-0">✕</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-red-400">Analysis failed</p>
+                  <p className="text-xs text-red-400/70 mt-1 break-words">{analysisState.message}</p>
+                </div>
+                <button
+                  onClick={handleAnalyse}
+                  className="flex-shrink-0 text-xs text-red-400 hover:text-white border border-red-500/30
+                             hover:border-red-400 px-3 py-1.5 rounded-lg transition-all duration-150"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {/* Gap analysis results */}
+            {analysisState.status === "success" && selectedJob && (
+              <GapAnalysisView
+                analysis={analysisState.data}
+                jobTitle={selectedJob.title}
+              />
+            )}
           </div>
         )}
       </main>

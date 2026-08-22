@@ -5,13 +5,14 @@ import { getRecommendations, type JobRecommendation } from "@/lib/api";
 
 interface Props {
   candidateId: string;
+  selectedJob: JobRecommendation | null;
+  onSelectJob: (job: JobRecommendation | null) => void;
 }
 
-export default function RecommendationsView({ candidateId }: Props) {
+export default function RecommendationsView({ candidateId, selectedJob, onSelectJob }: Props) {
   const [recommendations, setRecommendations] = useState<JobRecommendation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedJob, setSelectedJob] = useState<JobRecommendation | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -60,77 +61,62 @@ export default function RecommendationsView({ candidateId }: Props) {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="flex items-center justify-between mb-2">
         <h2 className="text-lg font-semibold text-white">Top Matches</h2>
         <span className="text-xs text-slate-500">{recommendations.length} roles found</span>
       </div>
 
-      {/* Selected job banner */}
-      {selectedJob && (
-        <div className="rounded-xl bg-indigo-500/10 border border-indigo-500/30 px-5 py-3 flex items-center gap-3">
-          <span className="text-indigo-400 text-lg">✓</span>
-          <div>
-            <p className="text-xs text-indigo-400 font-medium uppercase tracking-wide">Selected for analysis</p>
-            <p className="text-sm text-white font-semibold">{selectedJob.title}</p>
-          </div>
-          <span className="ml-auto text-xs text-slate-500 italic">Gap analysis coming in Phase 3</span>
-        </div>
-      )}
-
-      {/* Job cards */}
-      <div className="space-y-3">
-        {recommendations.map((job, index) => {
-          const pct = Math.round(job.similarity_score * 100);
-          const isSelected = selectedJob?.id === job.id;
-          return (
-            <button
-              key={job.id}
-              onClick={() => setSelectedJob(isSelected ? null : job)}
-              className={`w-full text-left rounded-xl border px-5 py-4 transition-all duration-150
-                          focus:outline-none focus:ring-2 focus:ring-indigo-500
-                          active:scale-[0.99]
-                          ${isSelected
-                  ? "bg-indigo-500/15 border-indigo-500/50 shadow-lg shadow-indigo-500/10"
-                  : "bg-white/5 border-white/10 hover:bg-white/8 hover:border-white/20"
-                }`}
-            >
-              <div className="flex items-start justify-between gap-4">
-                {/* Rank + info */}
-                <div className="flex items-start gap-3 min-w-0">
-                  <span className="mt-0.5 flex-shrink-0 w-6 h-6 rounded-full bg-slate-700 text-xs
-                                   font-bold text-slate-400 flex items-center justify-center">
-                    {index + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white truncate">{job.title}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {job.department ?? "General"}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Score badge */}
-                <div className="flex-shrink-0 flex flex-col items-end gap-1.5">
-                  <span className={`text-sm font-bold tabular-nums
-                    ${pct >= 75 ? "text-emerald-400" : pct >= 55 ? "text-yellow-400" : "text-slate-400"}`}>
-                    {pct}%
-                  </span>
-                  {/* Visual bar */}
-                  <div className="w-20 h-1.5 rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500
-                        ${pct >= 75 ? "bg-emerald-400" : pct >= 55 ? "bg-yellow-400" : "bg-slate-500"}`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <span className="text-[10px] text-slate-600">match</span>
+      {recommendations.map((job, index) => {
+        // similarity_score is already 1 - distance from the server — display directly as %.
+        // Higher number = better match. No inversion needed here.
+        const pct = Math.round(job.similarity_score * 100);
+        const isSelected = selectedJob?.id === job.id;
+        return (
+          <button
+            key={job.id}
+            onClick={() => onSelectJob(isSelected ? null : job)}
+            className={`w-full text-left rounded-xl border px-5 py-4 transition-all duration-150
+                        focus:outline-none focus:ring-2 focus:ring-indigo-500
+                        active:scale-[0.99]
+                        ${isSelected
+                ? "bg-indigo-500/15 border-indigo-500/50 shadow-lg shadow-indigo-500/10"
+                : "bg-white/5 border-white/10 hover:bg-white/[0.08] hover:border-white/20"
+              }`}
+          >
+            <div className="flex items-start justify-between gap-4">
+              {/* Rank + info */}
+              <div className="flex items-start gap-3 min-w-0">
+                <span className={`mt-0.5 flex-shrink-0 w-6 h-6 rounded-full text-xs
+                                 font-bold flex items-center justify-center
+                                 ${isSelected ? "bg-indigo-500/30 text-indigo-300" : "bg-slate-700 text-slate-400"}`}>
+                  {index + 1}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-white truncate">{job.title}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">{job.department ?? "General"}</p>
                 </div>
               </div>
-            </button>
-          );
-        })}
-      </div>
+
+              {/* Score badge + bar */}
+              <div className="flex-shrink-0 flex flex-col items-end gap-1.5">
+                <span className={`text-sm font-bold tabular-nums
+                  ${pct >= 75 ? "text-emerald-400" : pct >= 55 ? "text-yellow-400" : "text-slate-400"}`}>
+                  {pct}%
+                </span>
+                <div className="w-20 h-1.5 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500
+                      ${pct >= 75 ? "bg-emerald-400" : pct >= 55 ? "bg-yellow-400" : "bg-slate-500"}`}
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <span className="text-[10px] text-slate-600">match</span>
+              </div>
+            </div>
+          </button>
+        );
+      })}
     </div>
   );
 }
