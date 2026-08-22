@@ -103,6 +103,11 @@ class ProfileCreateSchema(BaseModel):
     academic_background: str
 
 
+class ProfileUpdateSchema(BaseModel):
+    current_skills: List[str]
+    academic_background: str
+
+
 class ProfileResponseSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

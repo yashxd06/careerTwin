@@ -120,6 +120,24 @@ export async function findOrCreateUser(
   });
 }
 
+export interface ProfileUpdateRequest {
+  current_skills: string[];
+  academic_background: string;
+}
+
+/**
+ * Phase 2 — Update skills and academic background on an existing profile.
+ */
+export async function updateProfile(
+  profileId: string,
+  payload: ProfileUpdateRequest
+): Promise<ProfileResponse> {
+  return apiFetch<ProfileResponse>(`/api/v1/profiles/${profileId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
 /**
  * Phase 2 — Fetch gap analysis history for a profile.
  */

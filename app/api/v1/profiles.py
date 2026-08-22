@@ -9,6 +9,7 @@ from app.db.session import get_db
 from app.models.database import User, CandidateProfile, GapAnalysisLog
 from app.modules.schemas import (
     ProfileCreateSchema,
+    ProfileUpdateSchema,
     ProfileResponseSchema,
     GapAnalysisLogResponseSchema,
 )
@@ -49,6 +50,30 @@ async def create_profile(
     await db.commit()
     await db.refresh(profile)
 
+    return profile
+
+
+@router.put("/profiles/{profile_id}", response_model=ProfileResponseSchema)
+async def update_profile(
+    profile_id: str,
+    payload: ProfileUpdateSchema,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Update current_skills and academic_background on an existing CandidateProfile.
+    Returns the updated profile. 404 if profile does not exist.
+    """
+    result = await db.execute(
+        select(CandidateProfile).where(CandidateProfile.id == profile_id)
+    )
+    profile = result.scalar_one_or_none()
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Candidate profile not found.")
+
+    profile.current_skills = payload.current_skills
+    profile.academic_background = payload.academic_background
+    await db.commit()
+    await db.refresh(profile)
     return profile
 
 
