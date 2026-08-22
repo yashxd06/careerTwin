@@ -1,15 +1,10 @@
 from datetime import datetime, timezone
 from typing import Optional, List
 
-from sqlalchemy import String, DateTime, ForeignKey, JSON
+from sqlalchemy import String, DateTime, ForeignKey
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-
-
-# ---------------------------------------------------------------------------
-# Hybrid JSON type: uses JSONB on PostgreSQL, plain JSON on SQLite
-# ---------------------------------------------------------------------------
-JsonVariant = JSON().with_variant(JSONB(), "postgresql")
+from pgvector.sqlalchemy import Vector
 
 
 class Base(DeclarativeBase):
@@ -46,7 +41,7 @@ class CandidateProfile(Base):
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey("users.id"), nullable=False, index=True
     )
-    current_skills: Mapped[Optional[dict]] = mapped_column(JsonVariant, nullable=True)
+    current_skills: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
     academic_background: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -73,7 +68,7 @@ class GapAnalysisLog(Base):
         String, ForeignKey("candidate_profiles.id"), nullable=False, index=True
     )
     target_job_id: Mapped[str] = mapped_column(String, nullable=False)
-    analysis_result: Mapped[Optional[dict]] = mapped_column(JsonVariant, nullable=True)
+    analysis_result: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -83,4 +78,19 @@ class GapAnalysisLog(Base):
     # Many-to-one: GapAnalysisLog → CandidateProfile
     profile: Mapped["CandidateProfile"] = relationship(
         "CandidateProfile", back_populates="gap_analysis_logs"
+    )
+
+
+class JobRecord(Base):
+    __tablename__ = "job_records"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    department: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    description_text: Mapped[str] = mapped_column(String, nullable=False)
+    embedding: Mapped[List[float]] = mapped_column(Vector(768))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
     )

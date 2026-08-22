@@ -1,10 +1,10 @@
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 
-DATABASE_URL = "sqlite+aiosqlite:///./career_os.db"
+
+DATABASE_URL = "postgresql+asyncpg://career_user:career_password@localhost:5432/career_os"
 
 engine = create_async_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False},
     echo=False,
 )
 
@@ -27,3 +27,5 @@ async def get_db():
             raise
         finally:
             await session.close()
+
+

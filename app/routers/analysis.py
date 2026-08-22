@@ -1,64 +1,96 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from typing import List
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-from app.models.database import CandidateProfile, GapAnalysisLog
-from app.modules.schemas import GapAnalysisResponse
+from app.models.database import CandidateProfile, GapAnalysisLog, JobRecord
+from app.modules.schemas import GapAnalysisResponse, JobDescriptionData
 from app.services.llm_service import generate_gap_analysis
-from app.services.dataset_service import find_job_by_id, JobNotFoundError
 
 router = APIRouter()
 
 
 class AnalyzeGapRequest(BaseModel):
-    candidate_id: uuid.UUID
+    candidate_id: str
     target_job_id: str
-    current_skills: List[str]
-    academic_background: str
+
+
+def _job_record_to_schema(job: JobRecord) -> JobDescriptionData:
+    """Adapt a JobRecord DB row into the JobDescriptionData shape that
+    generate_gap_analysis() expects, without touching the LLM service signature.
+
+    JobDescriptionData.description_text is a @computed_field that joins Skills and
+    Responsibilities.  We carry the full stored description through Responsibilities
+    so the LLM prompt receives the rich JD text rather than 'not specified'.
+    """
+    return JobDescriptionData.model_validate(
+        {
+            "JobID": job.id,
+            "Title": job.title,
+            "ExperienceLevel": job.department or "Not specified",
+            "YearsOfExperience": "Not specified",
+            "Skills": [],
+            # Store the full pre-built description so computed_field surfaces it
+            "Responsibilities": [job.description_text],
+            "Keywords": [],
+        }
+    )
 
 
 @router.post("/analyze-gap", response_model=GapAnalysisResponse)
 async def analyze_gap(
     request: AnalyzeGapRequest,
-    fast_req: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    # 1. Verify CandidateProfile exists
-    result = await db.execute(
-        select(CandidateProfile).where(CandidateProfile.id == str(request.candidate_id))
+    # 1. Fetch CandidateProfile — 404 if missing
+    profile_result = await db.execute(
+        select(CandidateProfile).where(CandidateProfile.id == request.candidate_id)
     )
-    profile = result.scalar_one_or_none()
+    profile = profile_result.scalar_one_or_none()
     if profile is None:
         raise HTTPException(
             status_code=404,
             detail="Candidate profile not found. Please create a profile via /api/v1/profiles/ first.",
         )
 
-    # 2. Resolve job from in-memory dataset
-    try:
-        job_data = find_job_by_id(request.target_job_id, fast_req.app.state.dataset)
-    except JobNotFoundError:
-        raise HTTPException(status_code=404, detail="Job description not found")
+    # 2. Fetch JobRecord from the database — 404 if missing
+    job_result = await db.execute(
+        select(JobRecord).where(JobRecord.id == request.target_job_id)
+    )
+    job_record = job_result.scalar_one_or_none()
+    if job_record is None:
+        raise HTTPException(status_code=404, detail=f"Job '{request.target_job_id}' not found in the database.")
 
-    # 3. Call LLM — exceptions bubble up; no DB write on failure
+    # 3. Pull candidate skills/background from the persisted profile
+    raw_skills = profile.current_skills or []
+    if isinstance(raw_skills, list):
+        candidate_skills = [str(s) for s in raw_skills]
+    elif isinstance(raw_skills, dict):
+        candidate_skills = [str(v) for v in raw_skills.values()]
+    else:
+        candidate_skills = [str(raw_skills)]
+
+    academic_background = profile.academic_background or ""
+
+    # 4. Adapt DB row → JobDescriptionData so we don't break the LLM service signature
+    job_data = _job_record_to_schema(job_record)
+
+    # 5. Call LLM — exceptions bubble up as HTTP 500; no DB write on failure
     response = await generate_gap_analysis(
         job_data=job_data,
-        candidate_skills=request.current_skills,
-        academic_background=request.academic_background,
+        candidate_skills=candidate_skills,
+        academic_background=academic_background,
     )
 
-    # 4. Persist GapAnalysisLog only after a successful LLM response
-    analysis_data = response.model_dump(mode="json")
+    # 6. Persist GapAnalysisLog only after a successful LLM response
     log = GapAnalysisLog(
         id=str(uuid.uuid4()),
-        profile_id=str(request.candidate_id),
+        profile_id=request.candidate_id,
         target_job_id=request.target_job_id,
-        analysis_result=analysis_data,
+        analysis_result=response.model_dump(mode="json"),
     )
     db.add(log)
     await db.commit()
