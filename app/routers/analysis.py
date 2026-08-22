@@ -33,7 +33,11 @@ def _job_record_to_schema(job: JobRecord) -> JobDescriptionData:
             "ExperienceLevel": job.department or "Not specified",
             "YearsOfExperience": "Not specified",
             "Skills": [],
-            # Store the full pre-built description so computed_field surfaces it
+            # NOTE: Responsibilities is repurposed here to carry JobRecord.description_text
+            # through the existing @computed_field pathway — not actual responsibility bullets.
+            # JobDescriptionData.description_text joins Skills + Responsibilities; by putting
+            # the full stored JD text here, the LLM prompt receives complete job context
+            # without needing to change the generate_gap_analysis() signature.
             "Responsibilities": [job.description_text],
             "Keywords": [],
         }
