@@ -3,8 +3,9 @@ load_dotenv()
 
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from app.routers import analysis
-from app.api.v1 import profiles
+from app.api.v1 import profiles, users
 from app.api.endpoints import recommend
 from app.services.dataset_service import load_all_valid_jobs
 from app.db.session import engine
@@ -16,6 +17,9 @@ async def lifespan(app: FastAPI):
     # --- DB table initialisation ---
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        # create_all only creates missing tables — it does NOT alter existing ones.
+        # Add the name column idempotently here so it works on already-provisioned DBs.
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS name VARCHAR"))
         await conn.run_sync(Base.metadata.create_all)
     print("Database tables created / verified.")
 
@@ -32,6 +36,15 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Career Digital Twin API", lifespan=lifespan)
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 app.include_router(analysis.router, prefix="/api/v1")
 app.include_router(profiles.router, prefix="/api/v1")
+app.include_router(users.router, prefix="/api/v1")
 app.include_router(recommend.router, prefix="/api/v1")

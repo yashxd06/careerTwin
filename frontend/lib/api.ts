@@ -1,0 +1,157 @@
+/**
+ * Typed API client for the Career Digital Twin backend.
+ *
+ * All function signatures for all four backend endpoints are defined here so
+ * later phases only need to wire them up — no new API boilerplate required.
+ * Types mirror the backend Pydantic schemas exactly (field names unchanged).
+ */
+
+const BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+async function apiFetch<T>(
+  path: string,
+  options?: RequestInit
+): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`API ${res.status} on ${path}: ${detail}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+// ---------------------------------------------------------------------------
+// Types — mirrored from backend schemas.py (field names unchanged)
+// ---------------------------------------------------------------------------
+
+export interface UserFindOrCreateRequest {
+  name: string;
+  email: string;
+}
+
+/** Stored in localStorage and held in CurrentUserContext. */
+export interface UserSession {
+  user_id: string;
+  profile_id: string;
+  email: string;
+  name: string | null;
+}
+
+export interface ProfileResponse {
+  id: string;
+  user_id: string;
+  current_skills: unknown;
+  academic_background: string | null;
+  created_at: string;
+}
+
+export interface GapAnalysisLogResponse {
+  id: string;
+  profile_id: string;
+  target_job_id: string;
+  analysis_result: unknown;
+  created_at: string;
+}
+
+export interface JobRecommendation {
+  id: string;
+  title: string;
+  department: string | null;
+  similarity_score: number;
+}
+
+export interface AnalyzeGapRequest {
+  candidate_id: string;
+  target_job_id: string;
+}
+
+export type ReadinessLevel =
+  | "Early Stage"
+  | "Developing"
+  | "Role Ready"
+  | "Highly Qualified";
+
+export type ConfidenceLevel = "Low" | "Medium" | "High";
+export type CompetencyStatus = "Gap" | "Met" | "Exceeds" | "Partial";
+export type PriorityLevel = "Low" | "Medium" | "High" | "Critical";
+
+export interface CompetencyModel {
+  competency_name: string;
+  required_level: string;
+  candidate_level: string;
+  status: CompetencyStatus;
+  missing_keywords: string[];
+}
+
+export interface RoadmapItem {
+  priority: PriorityLevel;
+  topic: string;
+  estimated_weeks: number;
+  justification: string;
+}
+
+export interface GapAnalysisResponse {
+  target_role: string;
+  readiness_band: ReadinessLevel;
+  analysis_confidence: ConfidenceLevel;
+  core_competencies: CompetencyModel[];
+  learning_roadmap: RoadmapItem[];
+  ai_confidence_disclaimer: string;
+}
+
+// ---------------------------------------------------------------------------
+// API functions
+// ---------------------------------------------------------------------------
+
+/**
+ * Phase 1 — Find or create a User+Profile by email.
+ * This is the only function actually called in Phase 1.
+ */
+export async function findOrCreateUser(
+  payload: UserFindOrCreateRequest
+): Promise<UserSession> {
+  return apiFetch<UserSession>("/api/v1/users/find-or-create", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Phase 2 — Fetch gap analysis history for a profile.
+ */
+export async function getHistory(
+  profileId: string
+): Promise<GapAnalysisLogResponse[]> {
+  return apiFetch<GapAnalysisLogResponse[]>(
+    `/api/v1/profiles/${profileId}/history`
+  );
+}
+
+/**
+ * Phase 3 — Get top 5 semantically matched job recommendations.
+ * Note: returns empty list if candidate profile has no skills filled in.
+ */
+export async function getRecommendations(
+  candidateId: string
+): Promise<JobRecommendation[]> {
+  return apiFetch<JobRecommendation[]>("/api/v1/recommend-roles", {
+    method: "POST",
+    body: JSON.stringify({ candidate_id: candidateId }),
+  });
+}
+
+/**
+ * Phase 4 — Run the full LLM gap analysis for a specific job.
+ */
+export async function analyzeGap(
+  payload: AnalyzeGapRequest
+): Promise<GapAnalysisResponse> {
+  return apiFetch<GapAnalysisResponse>("/api/v1/analyze-gap", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}

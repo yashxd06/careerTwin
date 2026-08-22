@@ -122,3 +122,18 @@ class GapAnalysisLogResponseSchema(BaseModel):
     analysis_result: Optional[Any]
     created_at: datetime
 
+
+# ---------------------------------------------------------------------------
+# Identity / onboarding schemas
+# ---------------------------------------------------------------------------
+
+class UserFindOrCreateRequest(BaseModel):
+    name: str
+    email: str
+
+
+class UserSessionSchema(BaseModel):
+    user_id: str
+    profile_id: str
+    email: str
+    name: Optional[str]
