@@ -63,6 +63,11 @@ async def recommend_roles(
     """
     Given a candidate_id, embed their profile text and return the top 5
     semantically closest job roles using pgvector cosine distance.
+
+    Fetches a wider candidate pool (top 30 by distance) then deduplicates
+    in Python by (title, department), keeping the single best-ranked variant
+    of each unique role. This ensures the returned 5 are genuinely diverse
+    rather than 5 near-identical variants of the same title.
     """
     # 1. Fetch the candidate profile — 404 if missing
     result = await db.execute(
@@ -93,24 +98,36 @@ async def recommend_roles(
     if job_count == 0:
         return []
 
-    # 5. Vector search: order by cosine distance ASC, take top 5
+    # 5. Vector search: fetch top 30 to allow Python-level title deduplication
     distance_col = JobRecord.embedding.cosine_distance(candidate_vector).label("distance")
     stmt = (
         select(JobRecord, distance_col)
         .order_by(distance_col.asc())
-        .limit(5)
+        .limit(30)
     )
     rows = await db.execute(stmt)
     results = rows.all()
 
-    # 6. Build response — similarity = 1 - cosine_distance
-    recommendations = [
-        JobRecommendation(
-            id=job.id,
-            title=job.title,
-            department=job.department,
-            similarity_score=round(1.0 - float(distance), 4),
+    # 6. Deduplicate by (title, department) — first occurrence wins (lowest distance)
+    #    Walk in similarity order; skip any title+dept combo already seen.
+    #    Department differentiates meaningfully (e.g. "Engineer" in two departments
+    #    are genuinely different roles), so we key on both.
+    seen: set[tuple[str, str | None]] = set()
+    recommendations: list[JobRecommendation] = []
+    for job, distance in results:
+        key = (job.title.lower().strip(), job.department)
+        if key in seen:
+            continue
+        seen.add(key)
+        recommendations.append(
+            JobRecommendation(
+                id=job.id,
+                title=job.title,
+                department=job.department,
+                similarity_score=round(1.0 - float(distance), 4),
+            )
         )
-        for job, distance in results
-    ]
+        if len(recommendations) == 5:
+            break
+
     return recommendations
