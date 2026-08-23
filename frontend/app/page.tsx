@@ -6,6 +6,7 @@ import ProfileCompletionForm from "@/components/ProfileCompletionForm";
 import RecommendationsView from "@/components/RecommendationsView";
 import GapAnalysisView from "@/components/GapAnalysisView";
 import HistoryView from "@/components/HistoryView";
+import ProfilePage from "@/components/ProfilePage";
 import { analyzeGap, type JobRecommendation, type GapAnalysisResponse } from "@/lib/api";
 
 type AnalysisState =
@@ -14,20 +15,30 @@ type AnalysisState =
   | { status: "success"; data: GapAnalysisResponse }
   | { status: "error"; message: string };
 
-type ActiveView = "recommendations" | "history";
+type ActiveView = "recommendations" | "history" | "profile";
 
 export default function DashboardPage() {
-  const { session, logout } = useCurrentUser();
+  const { session, profile, refreshProfile } = useCurrentUser();
 
-  const [profileComplete, setProfileComplete] = useState(false);
   const [activeView, setActiveView] = useState<ActiveView>("recommendations");
   const [selectedJob, setSelectedJob] = useState<JobRecommendation | null>(null);
   const [analysisState, setAnalysisState] = useState<AnalysisState>({ status: "idle" });
 
   if (!session) return null;
 
-  function handleProfileComplete() {
-    setProfileComplete(true);
+  /**
+   * Bug fix (Phase 5): profileComplete is now derived from the REAL fetched
+   * profile data, not a boolean flag. A user with previously saved skills who
+   * refreshes the page will correctly skip the completion form.
+   */
+  const profileComplete =
+    profile !== null && Array.isArray(profile.current_skills) && profile.current_skills.length > 0;
+
+  async function handleProfileComplete(skills: string[], _background: string) {
+    // PUT already called by ProfileCompletionForm. Refresh context so the gate
+    // reads the new current_skills from the DB, not the previous empty state.
+    void skills;
+    await refreshProfile();
   }
 
   function handleSelectJob(job: JobRecommendation | null) {
@@ -40,7 +51,7 @@ export default function DashboardPage() {
     setAnalysisState({ status: "loading" });
     try {
       const data = await analyzeGap({
-        candidate_id: session!.profile_id,
+        candidate_id: session.profile_id,
         target_job_id: selectedJob.id,
       });
       setAnalysisState({ status: "success", data });
@@ -52,6 +63,12 @@ export default function DashboardPage() {
     }
   }
 
+  const NAV_TABS: { id: ActiveView; label: string }[] = [
+    { id: "recommendations", label: "Roles" },
+    { id: "history",         label: "History" },
+    { id: "profile",         label: "Profile" },
+  ];
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900">
       {/* ── Sticky nav ── */}
@@ -59,29 +76,21 @@ export default function DashboardPage() {
                          sticky top-0 z-10 bg-slate-900/80 backdrop-blur-sm">
         <div className="flex items-center gap-4">
           <span className="text-white font-bold text-sm tracking-tight">Career Digital Twin</span>
-          {/* View tabs — only visible once profile is complete */}
           {profileComplete && (
             <nav className="flex items-center gap-1 ml-2">
-              <button
-                onClick={() => setActiveView("recommendations")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150
-                  ${activeView === "recommendations"
-                    ? "bg-white/10 text-white"
-                    : "text-slate-500 hover:text-slate-300"
-                  }`}
-              >
-                Roles
-              </button>
-              <button
-                onClick={() => setActiveView("history")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150
-                  ${activeView === "history"
-                    ? "bg-white/10 text-white"
-                    : "text-slate-500 hover:text-slate-300"
-                  }`}
-              >
-                History
-              </button>
+              {NAV_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveView(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150
+                    ${activeView === tab.id
+                      ? "bg-white/10 text-white"
+                      : "text-slate-500 hover:text-slate-300"
+                    }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </nav>
           )}
         </div>
@@ -92,7 +101,10 @@ export default function DashboardPage() {
             <p className="text-xs text-slate-500">{session.email}</p>
           </div>
           <button
-            onClick={logout}
+            onClick={() => {
+              localStorage.removeItem("career_twin_session");
+              window.location.reload();
+            }}
             className="text-xs text-slate-500 hover:text-white border border-white/10
                        hover:border-white/20 px-3 py-1.5 rounded-lg transition-all duration-150"
           >
@@ -102,24 +114,25 @@ export default function DashboardPage() {
       </header>
 
       <main className="max-w-2xl mx-auto px-4 py-12">
-        {/* ── Gate: profile not yet complete ── */}
+        {/* ── Gate: real fetched profile has no skills yet ── */}
         {!profileComplete ? (
           <ProfileCompletionForm
             profileId={session.profile_id}
             onComplete={handleProfileComplete}
           />
 
-        /* ── History view ── */
         ) : activeView === "history" ? (
           <HistoryView
             profileId={session.profile_id}
             onBack={() => setActiveView("recommendations")}
           />
 
-        /* ── Recommendations + gap analysis view ── */
+        ) : activeView === "profile" ? (
+          <ProfilePage />
+
         ) : (
+          /* ── Recommendations + gap analysis ── */
           <div className="space-y-8">
-            {/* Welcome */}
             <div>
               <h1 className="text-2xl font-bold text-white">
                 Welcome, <span className="text-indigo-400">{session.name ?? "there"}</span>
@@ -129,14 +142,12 @@ export default function DashboardPage() {
               </p>
             </div>
 
-            {/* Recommendations list */}
             <RecommendationsView
               candidateId={session.profile_id}
               selectedJob={selectedJob}
               onSelectJob={handleSelectJob}
             />
 
-            {/* Analyse button — appears once a job is selected */}
             {selectedJob && (
               <div className="rounded-xl bg-white/5 border border-white/10 px-5 py-4
                               flex items-center justify-between gap-4">
@@ -160,7 +171,6 @@ export default function DashboardPage() {
               </div>
             )}
 
-            {/* Loading state — intentionally verbose */}
             {analysisState.status === "loading" && (
               <div className="rounded-2xl bg-indigo-500/5 border border-indigo-500/20 px-6 py-10
                               flex flex-col items-center gap-4 text-center">
@@ -190,7 +200,6 @@ export default function DashboardPage() {
               </div>
             )}
 
-            {/* Error state with retry */}
             {analysisState.status === "error" && (
               <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-5 py-4
                               flex items-start gap-3">
@@ -210,14 +219,12 @@ export default function DashboardPage() {
               </div>
             )}
 
-            {/* Fresh gap analysis results */}
             {analysisState.status === "success" && selectedJob && (
               <>
                 <GapAnalysisView
                   analysis={analysisState.data}
                   jobTitle={selectedJob.title}
                 />
-                {/* Prompt to view history after analysis completes */}
                 <div className="rounded-xl bg-white/5 border border-white/5 px-5 py-3
                                 flex items-center justify-between">
                   <p className="text-xs text-slate-500">

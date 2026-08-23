@@ -1,16 +1,14 @@
 "use client";
 
 /**
- * CurrentUserContext — single source of truth for candidate identity.
+ * CurrentUserContext — single source of truth for candidate identity AND profile data.
  *
- * This is the deliberate seam that will be replaced with real Google OAuth
- * in a future phase. No other component should read or write candidate
- * identity directly — everything goes through this context.
+ * Phase 5 change: after identity is established (from localStorage or fresh login),
+ * we immediately call GET /profiles/{profile_id} to fetch current_skills and
+ * academic_background. This is what fixes the re-onboarding bug: the completion
+ * gate now checks the real fetched skills, not an inference from the session object.
  *
- * On mount: reads localStorage → hydrates context immediately (no flash of
- * the onboarding form if the user has already logged in).
- * login(): writes to both localStorage and context state atomically.
- * logout(): clears both.
+ * This is still the deliberate seam for future Google OAuth replacement.
  */
 
 import React, {
@@ -20,17 +18,21 @@ import React, {
   useEffect,
   useState,
 } from "react";
-import type { UserSession } from "@/lib/api";
+import { getProfile, type UserSession, type ProfileResponse } from "@/lib/api";
 
 const STORAGE_KEY = "career_twin_session";
 
 interface CurrentUserContextValue {
-  /** null = not yet loaded from localStorage OR not logged in */
+  /** null = not logged in or still loading */
   session: UserSession | null;
-  /** true only while the initial localStorage read is in-flight */
+  /** The fetched profile (skills, background). null until hydration is complete. */
+  profile: ProfileResponse | null;
+  /** true while the initial localStorage read + profile fetch is in-flight */
   loading: boolean;
   login: (session: UserSession) => void;
   logout: () => void;
+  /** Call after a successful PUT /profiles to sync context with new skill data. */
+  refreshProfile: () => Promise<void>;
 }
 
 const CurrentUserContext = createContext<CurrentUserContextValue | null>(null);
@@ -41,35 +43,62 @@ export function CurrentUserProvider({
   children: React.ReactNode;
 }) {
   const [session, setSession] = useState<UserSession | null>(null);
+  const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Hydrate from localStorage on first mount (client-side only)
-  useEffect(() => {
+  /** Fetch the profile and update context. Separated so login() and refreshProfile() share it. */
+  async function fetchProfile(profileId: string): Promise<void> {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        setSession(JSON.parse(raw) as UserSession);
-      }
+      const p = await getProfile(profileId);
+      setProfile(p);
     } catch {
-      // Corrupt data — clear it
-      localStorage.removeItem(STORAGE_KEY);
-    } finally {
-      setLoading(false);
+      // If the fetch fails, treat as no profile data — gate will show the form
+      setProfile(null);
     }
+  }
+
+  // On mount: read localStorage → if session found, fetch the profile too
+  useEffect(() => {
+    async function hydrate() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const stored = JSON.parse(raw) as UserSession;
+          setSession(stored);
+          await fetchProfile(stored.profile_id);
+        }
+      } catch {
+        localStorage.removeItem(STORAGE_KEY);
+      } finally {
+        setLoading(false);
+      }
+    }
+    hydrate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const login = useCallback((newSession: UserSession) => {
+  const login = useCallback(async (newSession: UserSession) => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(newSession));
     setSession(newSession);
-  }, []);
+    // Fetch profile immediately so the gate has real data before rendering
+    await fetchProfile(newSession.profile_id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const logout = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY);
     setSession(null);
+    setProfile(null);
   }, []);
 
+  const refreshProfile = useCallback(async () => {
+    if (!session) return;
+    await fetchProfile(session.profile_id);
+  }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
-    <CurrentUserContext.Provider value={{ session, loading, login, logout }}>
+    <CurrentUserContext.Provider
+      value={{ session, profile, loading, login, logout, refreshProfile }}
+    >
       {children}
     </CurrentUserContext.Provider>
   );

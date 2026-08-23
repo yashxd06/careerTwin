@@ -6,12 +6,19 @@ import { updateProfile } from "@/lib/api";
 interface Props {
   profileId: string;
   onComplete: (skills: string[], background: string) => void;
+  initialSkills?: string[];
+  initialBackground?: string;
 }
 
-export default function ProfileCompletionForm({ profileId, onComplete }: Props) {
-  const [skills, setSkills] = useState<string[]>([]);
+export default function ProfileCompletionForm({
+  profileId,
+  onComplete,
+  initialSkills = [],
+  initialBackground = "",
+}: Props) {
+  const [skills, setSkills] = useState<string[]>(initialSkills);
   const [inputValue, setInputValue] = useState("");
-  const [background, setBackground] = useState("");
+  const [background, setBackground] = useState(initialBackground);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 

@@ -77,6 +77,26 @@ async def update_profile(
     return profile
 
 
+@router.get("/profiles/{profile_id}", response_model=ProfileResponseSchema)
+async def get_profile(
+    profile_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Return a single CandidateProfile by ID.
+    Used by the frontend on session hydration to check whether skills are
+    already populated (fixing the re-onboarding bug on refresh).
+    Returns 404 if the profile does not exist.
+    """
+    result = await db.execute(
+        select(CandidateProfile).where(CandidateProfile.id == profile_id)
+    )
+    profile = result.scalar_one_or_none()
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Candidate profile not found.")
+    return profile
+
+
 @router.get(
     "/profiles/{profile_id}/history",
     response_model=List[GapAnalysisLogResponseSchema],

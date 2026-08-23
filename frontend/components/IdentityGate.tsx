@@ -5,9 +5,11 @@ import OnboardingForm from "@/components/OnboardingForm";
 
 /**
  * IdentityGate — wraps the entire app.
- * Shows the OnboardingForm until a session is established, then renders children.
- * Also handles the initial localStorage hydration loading state to prevent
- * a flash of the onboarding form on refresh.
+ * Shows a spinner during hydration (localStorage read + profile fetch), the
+ * OnboardingForm if no session exists, otherwise renders children.
+ *
+ * Phase 5: hydration now also fetches the profile, so this component never
+ * renders children until we know whether skills are populated.
  */
 export default function IdentityGate({
   children,
@@ -16,7 +18,6 @@ export default function IdentityGate({
 }) {
   const { session, loading } = useCurrentUser();
 
-  // While reading from localStorage, show nothing to avoid form flash
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-900">

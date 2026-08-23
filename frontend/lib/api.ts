@@ -44,7 +44,7 @@ export interface UserSession {
 export interface ProfileResponse {
   id: string;
   user_id: string;
-  current_skills: unknown;
+  current_skills: string[];
   academic_background: string | null;
   created_at: string;
 }
@@ -125,10 +125,16 @@ export interface ProfileUpdateRequest {
   current_skills: string[];
   academic_background: string;
 }
-
 /**
- * Phase 2 — Update skills and academic background on an existing profile.
+ * Phase 5 — Fetch a single profile by ID (used on hydration to check skill completion).
  */
+export async function getProfile(
+  profileId: string
+): Promise<ProfileResponse> {
+  return apiFetch<ProfileResponse>(`/api/v1/profiles/${profileId}`);
+}
+
+
 export async function updateProfile(
   profileId: string,
   payload: ProfileUpdateRequest

@@ -17,7 +17,7 @@ export default function OnboardingForm() {
     setLoading(true);
     try {
       const session = await findOrCreateUser({ name, email });
-      login(session); // writes localStorage + updates context → IdentityGate re-renders
+      await login(session); // writes localStorage + fetches profile → IdentityGate re-renders
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
