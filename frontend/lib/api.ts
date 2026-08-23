@@ -53,7 +53,8 @@ export interface GapAnalysisLogResponse {
   id: string;
   profile_id: string;
   target_job_id: string;
-  analysis_result: unknown;
+  /** Stored JSON of a GapAnalysisResponse — never null after a successful analysis. */
+  analysis_result: GapAnalysisResponse | null;
   created_at: string;
 }
 
