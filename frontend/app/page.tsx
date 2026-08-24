@@ -20,7 +20,7 @@ type ActiveView = "recommendations" | "history" | "profile";
 export default function DashboardPage() {
   const { session, profile, refreshProfile } = useCurrentUser();
 
-  const [activeView, setActiveView] = useState<ActiveView>("recommendations");
+  const [activeView, setActiveView] = useState<ActiveView>("profile");
   const [selectedJob, setSelectedJob] = useState<JobRecommendation | null>(null);
   const [analysisState, setAnalysisState] = useState<AnalysisState>({ status: "idle" });
 
