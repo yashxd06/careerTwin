@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useCurrentUser } from "@/contexts/CurrentUserContext";
 import ProfileCompletionForm from "@/components/ProfileCompletionForm";
 import RecommendationsView from "@/components/RecommendationsView";
 import GapAnalysisView from "@/components/GapAnalysisView";
 import HistoryView from "@/components/HistoryView";
 import ProfilePage from "@/components/ProfilePage";
-import { analyzeGap, type JobRecommendation, type GapAnalysisResponse } from "@/lib/api";
+import { analyzeGap, getRecommendations, type JobRecommendation, type GapAnalysisResponse } from "@/lib/api";
 
 type AnalysisState =
   | { status: "idle" }
@@ -24,7 +24,42 @@ export default function DashboardPage() {
   const [selectedJob, setSelectedJob] = useState<JobRecommendation | null>(null);
   const [analysisState, setAnalysisState] = useState<AnalysisState>({ status: "idle" });
 
+  // Recommendations are fetched once and cached here so tab switches don't re-trigger the call.
+  // loadRecommendations() is the only way to re-fetch (called by the Refresh button).
+  const [recommendations, setRecommendations] = useState<JobRecommendation[]>([]);
+  const [recsLoading, setRecsLoading] = useState(false);
+  const [recsError, setRecsError] = useState<string | null>(null);
+  const recsLoadedRef = useRef(false);
+
+  // Fetch recommendations on first visit to Roles tab; never auto-refetch on tab switch.
+  useEffect(() => {
+    if (!session || activeView !== "recommendations" || recsLoadedRef.current || recsLoading) return;
+    loadRecommendations();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeView, session]);
+
   if (!session) return null;
+
+  async function loadRecommendations() {
+    recsLoadedRef.current = true;
+    setRecsLoading(true);
+    setRecsError(null);
+    try {
+      const data = await getRecommendations(session!.profile_id);
+      setRecommendations(data);
+    } catch (err) {
+      recsLoadedRef.current = false; // allow retry
+      setRecsError(err instanceof Error ? err.message : "Failed to load recommendations.");
+    } finally {
+      setRecsLoading(false);
+    }
+  }
+
+  function handleRefreshRecs() {
+    recsLoadedRef.current = false; // reset so loadRecommendations re-fires
+    setRecommendations([]);
+    loadRecommendations();
+  }
 
   /**
    * Bug fix (Phase 5): profileComplete is now derived from the REAL fetched
@@ -143,9 +178,12 @@ export default function DashboardPage() {
             </div>
 
             <RecommendationsView
-              candidateId={session.profile_id}
+              recommendations={recommendations}
+              loading={recsLoading}
+              error={recsError}
               selectedJob={selectedJob}
               onSelectJob={handleSelectJob}
+              onRefresh={handleRefreshRecs}
             />
 
             {selectedJob && (

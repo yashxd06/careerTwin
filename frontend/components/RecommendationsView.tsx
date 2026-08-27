@@ -1,38 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getRecommendations, type JobRecommendation } from "@/lib/api";
+import type { JobRecommendation } from "@/lib/api";
+
+/**
+ * RecommendationsView — pure display component.
+ *
+ * All data fetching is owned by the parent (page.tsx) so that results
+ * survive tab switches. This component never triggers a network request;
+ * it just renders whatever it receives as props.
+ *
+ * The `onRefresh` callback is wired to a manual "Refresh" button —
+ * the only way to re-run the recommendation call.
+ */
 
 interface Props {
-  candidateId: string;
+  recommendations: JobRecommendation[];
+  loading: boolean;
+  error: string | null;
   selectedJob: JobRecommendation | null;
   onSelectJob: (job: JobRecommendation | null) => void;
+  onRefresh: () => void;
 }
 
-export default function RecommendationsView({ candidateId, selectedJob, onSelectJob }: Props) {
-  const [recommendations, setRecommendations] = useState<JobRecommendation[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      setLoading(true);
-      setError(null);
-      try {
-        const data = await getRecommendations(candidateId);
-        if (!cancelled) setRecommendations(data);
-      } catch (err) {
-        if (!cancelled)
-          setError(err instanceof Error ? err.message : "Failed to load recommendations.");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    load();
-    return () => { cancelled = true; };
-  }, [candidateId]);
-
+export default function RecommendationsView({
+  recommendations,
+  loading,
+  error,
+  selectedJob,
+  onSelectJob,
+  onRefresh,
+}: Props) {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-4">
@@ -44,8 +41,19 @@ export default function RecommendationsView({ candidateId, selectedJob, onSelect
 
   if (error) {
     return (
-      <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-6 py-5 text-sm text-red-400">
-        {error}
+      <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-5 py-4 flex items-start gap-3">
+        <span className="text-red-400 text-lg flex-shrink-0">✕</span>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-red-400">Failed to load recommendations</p>
+          <p className="text-xs text-red-400/70 mt-1 break-words">{error}</p>
+        </div>
+        <button
+          onClick={onRefresh}
+          className="flex-shrink-0 text-xs text-red-400 hover:text-white border border-red-500/30
+                     hover:border-red-400 px-3 py-1.5 rounded-lg transition-all duration-150"
+        >
+          Retry
+        </button>
       </div>
     );
   }
@@ -62,9 +70,23 @@ export default function RecommendationsView({ candidateId, selectedJob, onSelect
 
   return (
     <div className="space-y-3">
+      {/* Header row with manual refresh button */}
       <div className="flex items-center justify-between mb-2">
         <h2 className="text-lg font-semibold text-white">Top Matches</h2>
-        <span className="text-xs text-slate-500">{recommendations.length} roles found</span>
+        <button
+          onClick={onRefresh}
+          className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-300
+                     border border-white/10 hover:border-white/20 px-2.5 py-1.5 rounded-lg
+                     transition-all duration-150"
+          title="Refresh recommendations"
+        >
+          {/* Refresh icon */}
+          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round"
+              d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+          </svg>
+          Refresh
+        </button>
       </div>
 
       {recommendations.map((job, index) => {
