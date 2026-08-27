@@ -50,6 +50,7 @@ export default function HistoryView({ profileId, onBack }: Props) {
     analysis: GapAnalysisResponse;
     jobTitle: string;
     timestamp: string;
+    analysisLogId: string;  // the GapAnalysisLog.id — passed to GapAnalysisView for quest creation
   } | null>(null);
 
   useEffect(() => {
@@ -97,7 +98,13 @@ export default function HistoryView({ profileId, onBack }: Props) {
           <span className="ml-auto text-xs text-slate-600">{timeAgo(detail.timestamp)}</span>
         </div>
 
-        <GapAnalysisView analysis={detail.analysis} jobTitle={detail.jobTitle} />
+        <GapAnalysisView
+          analysis={detail.analysis}
+          jobTitle={detail.jobTitle}
+          analysisLogId={detail.analysisLogId}
+          profileId={profileId}
+          onStartQuest={() => {/* Quests tab will reload on next visit */}}
+        />
       </div>
     );
   }
@@ -162,6 +169,7 @@ export default function HistoryView({ profileId, onBack }: Props) {
                     analysis: result,
                     jobTitle: result.target_role,
                     timestamp: entry.created_at,
+                    analysisLogId: entry.id,
                   })
                 }
                 className="w-full text-left rounded-xl border border-white/10 bg-white/5

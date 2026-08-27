@@ -95,3 +95,39 @@ class JobRecord(Base):
         nullable=False,
         default=lambda: datetime.now(timezone.utc),
     )
+
+
+class Quest(Base):
+    """
+    Tracks a single learning topic that a user has committed to working on.
+    Created from a RoadmapModel item in a GapAnalysisLog entry.
+
+    Status semantics (shared contract with AI mentor):
+      active    — user is currently working on this topic
+      completed — user marked it done; appears in completed list
+      abandoned — soft-hidden; excluded from active/completed/recommended
+    """
+    __tablename__ = "quests"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    profile_id: Mapped[str] = mapped_column(
+        String, ForeignKey("candidate_profiles.id"), nullable=False, index=True
+    )
+    source_analysis_log_id: Mapped[str] = mapped_column(
+        String, ForeignKey("gap_analysis_logs.id"), nullable=False
+    )
+    topic: Mapped[str] = mapped_column(String, nullable=False)
+    source_role: Mapped[str] = mapped_column(String, nullable=False)
+    priority: Mapped[str] = mapped_column(String, nullable=False)
+    target_weeks: Mapped[int] = mapped_column(nullable=False)
+    justification: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="active")
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    completed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # List of {timestamp: str, note: str} objects — append-only via PATCH /progress
+    progress_notes: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)

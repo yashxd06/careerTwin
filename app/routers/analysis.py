@@ -18,6 +18,12 @@ class AnalyzeGapRequest(BaseModel):
     target_job_id: str
 
 
+class AnalyzeGapResponse(GapAnalysisResponse):
+    """Extends GapAnalysisResponse with the persisted log id so the frontend
+    can wire 'Start Quest' buttons without a separate history lookup."""
+    analysis_log_id: str
+
+
 def _job_record_to_schema(job: JobRecord) -> JobDescriptionData:
     """Adapt a JobRecord DB row into the JobDescriptionData shape that
     generate_gap_analysis() expects, without touching the LLM service signature.
@@ -44,7 +50,7 @@ def _job_record_to_schema(job: JobRecord) -> JobDescriptionData:
     )
 
 
-@router.post("/analyze-gap", response_model=GapAnalysisResponse)
+@router.post("/analyze-gap", response_model=AnalyzeGapResponse)
 async def analyze_gap(
     request: AnalyzeGapRequest,
     db: AsyncSession = Depends(get_db),
@@ -99,4 +105,4 @@ async def analyze_gap(
     db.add(log)
     await db.commit()
 
-    return response
+    return AnalyzeGapResponse(**response.model_dump(), analysis_log_id=log.id)

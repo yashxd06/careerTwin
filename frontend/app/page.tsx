@@ -7,6 +7,7 @@ import RecommendationsView from "@/components/RecommendationsView";
 import GapAnalysisView from "@/components/GapAnalysisView";
 import HistoryView from "@/components/HistoryView";
 import ProfilePage from "@/components/ProfilePage";
+import QuestsView from "@/components/QuestsView";
 import { analyzeGap, getRecommendations, type JobRecommendation, type GapAnalysisResponse } from "@/lib/api";
 
 type AnalysisState =
@@ -15,7 +16,7 @@ type AnalysisState =
   | { status: "success"; data: GapAnalysisResponse }
   | { status: "error"; message: string };
 
-type ActiveView = "recommendations" | "history" | "profile";
+type ActiveView = "recommendations" | "history" | "profile" | "quests";
 
 export default function DashboardPage() {
   const { session, profile, refreshProfile } = useCurrentUser();
@@ -101,6 +102,7 @@ export default function DashboardPage() {
   const NAV_TABS: { id: ActiveView; label: string }[] = [
     { id: "recommendations", label: "Roles" },
     { id: "history",         label: "History" },
+    { id: "quests",          label: "Quests" },
     { id: "profile",         label: "Profile" },
   ];
 
@@ -161,6 +163,9 @@ export default function DashboardPage() {
             profileId={session.profile_id}
             onBack={() => setActiveView("recommendations")}
           />
+
+        ) : activeView === "quests" ? (
+          <QuestsView profileId={session.profile_id} />
 
         ) : activeView === "profile" ? (
           <ProfilePage />
@@ -262,6 +267,9 @@ export default function DashboardPage() {
                 <GapAnalysisView
                   analysis={analysisState.data}
                   jobTitle={selectedJob.title}
+                  analysisLogId={analysisState.data.analysis_log_id}
+                  profileId={session.profile_id}
+                  onStartQuest={() => {/* Quests tab will reload on next visit */}}
                 />
                 <div className="rounded-xl bg-white/5 border border-white/5 px-5 py-3
                                 flex items-center justify-between">

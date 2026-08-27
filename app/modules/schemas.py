@@ -142,3 +142,52 @@ class UserSessionSchema(BaseModel):
     profile_id: str
     email: str
     name: Optional[str]
+
+
+# ---------------------------------------------------------------------------
+# Quest schemas — shared contract with AI mentor (do not rename fields)
+# ---------------------------------------------------------------------------
+
+class QuestCreateRequest(BaseModel):
+    profile_id: str
+    source_analysis_log_id: str
+    topic: str
+    source_role: str
+    priority: str
+    target_weeks: int
+    justification: str
+
+
+class QuestProgressRequest(BaseModel):
+    note: str
+
+
+class QuestSchema(BaseModel):
+    """ORM → JSON response for a persisted Quest."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    profile_id: str
+    source_analysis_log_id: str
+    topic: str
+    source_role: str
+    priority: str
+    target_weeks: int
+    justification: str
+    status: str
+    started_at: datetime
+    completed_at: Optional[datetime]
+    progress_notes: List[Any]
+
+
+class RecommendedQuestItem(BaseModel):
+    """
+    A roadmap item that hasn't been turned into a Quest yet.
+    Computed fresh by GET /quests/{profile_id}/recommended — NOT persisted.
+    """
+    topic: str
+    source_role: str
+    priority: str
+    target_weeks: int
+    justification: str
+    source_analysis_log_id: str

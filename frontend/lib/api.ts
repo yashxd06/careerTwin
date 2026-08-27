@@ -102,6 +102,11 @@ export interface GapAnalysisResponse {
   core_competencies: CompetencyModel[];
   learning_roadmap: RoadmapItem[];
   ai_confidence_disclaimer: string;
+  /**
+   * Present only on fresh analyzeGap() calls — not in stored history entries.
+   * Used to wire "Start Quest" buttons on the roadmap without a separate lookup.
+   */
+  analysis_log_id?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -178,5 +183,90 @@ export async function analyzeGap(
   return apiFetch<GapAnalysisResponse>("/api/v1/analyze-gap", {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Quest types — shared contract with AI mentor (field names must not change)
+// ---------------------------------------------------------------------------
+
+export interface Quest {
+  id: string;
+  profile_id: string;
+  source_analysis_log_id: string;
+  topic: string;
+  source_role: string;
+  priority: string;
+  target_weeks: number;
+  justification: string;
+  status: "active" | "completed" | "abandoned";
+  started_at: string;
+  completed_at: string | null;
+  progress_notes: Array<{ timestamp: string; note: string }>;
+}
+
+export interface RecommendedQuestItem {
+  topic: string;
+  source_role: string;
+  priority: string;
+  target_weeks: number;
+  justification: string;
+  source_analysis_log_id: string;
+}
+
+export interface QuestCreateRequest {
+  profile_id: string;
+  source_analysis_log_id: string;
+  topic: string;
+  source_role: string;
+  priority: string;
+  target_weeks: number;
+  justification: string;
+}
+
+// Phase 6 — Quest API functions
+
+export async function createQuest(payload: QuestCreateRequest): Promise<Quest> {
+  return apiFetch<Quest>("/api/v1/quests/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getActiveQuests(profileId: string): Promise<Quest[]> {
+  return apiFetch<Quest[]>(`/api/v1/quests/${profileId}/active`);
+}
+
+export async function getCompletedQuests(profileId: string): Promise<Quest[]> {
+  return apiFetch<Quest[]>(`/api/v1/quests/${profileId}/completed`);
+}
+
+export async function getRecommendedQuests(
+  profileId: string
+): Promise<RecommendedQuestItem[]> {
+  return apiFetch<RecommendedQuestItem[]>(
+    `/api/v1/quests/${profileId}/recommended`
+  );
+}
+
+export async function addQuestProgress(
+  questId: string,
+  note: string
+): Promise<Quest> {
+  return apiFetch<Quest>(`/api/v1/quests/${questId}/progress`, {
+    method: "PATCH",
+    body: JSON.stringify({ note }),
+  });
+}
+
+export async function completeQuest(questId: string): Promise<Quest> {
+  return apiFetch<Quest>(`/api/v1/quests/${questId}/complete`, {
+    method: "PATCH",
+  });
+}
+
+export async function abandonQuest(questId: string): Promise<Quest> {
+  return apiFetch<Quest>(`/api/v1/quests/${questId}/abandon`, {
+    method: "PATCH",
   });
 }

@@ -10,6 +10,8 @@ import {
   Legend,
 } from "recharts";
 import type { GapAnalysisResponse, CompetencyModel } from "@/lib/api";
+import { createQuest } from "@/lib/api";
+import { useState } from "react";
 
 // ---------------------------------------------------------------------------
 // Level → numeric scale for the radar chart axes.
@@ -67,14 +69,95 @@ function CustomTooltip({ active, payload }: { active?: boolean; payload?: { name
 }
 
 // ---------------------------------------------------------------------------
+// RoadmapItem — single roadmap entry with optional "Start Quest" button
+// ---------------------------------------------------------------------------
+interface RoadmapItemProps {
+  item: { topic: string; priority: string; estimated_weeks: number; justification: string };
+  style: { dot: string; text: string; bg: string };
+  analysisLogId?: string;
+  profileId?: string;
+  sourceRole: string;
+  onStartQuest?: () => void;
+}
+
+function RoadmapItem({ item, style, analysisLogId, profileId, sourceRole, onStartQuest }: RoadmapItemProps) {
+  const [starting, setStarting] = useState(false);
+  const [started, setStarted] = useState(false);
+
+  async function handleStart() {
+    if (!analysisLogId || !profileId) return;
+    setStarting(true);
+    try {
+      await createQuest({
+        profile_id: profileId,
+        source_analysis_log_id: analysisLogId,
+        topic: item.topic,
+        source_role: sourceRole,
+        priority: item.priority,
+        target_weeks: item.estimated_weeks,
+        justification: item.justification,
+      });
+      setStarted(true);
+      onStartQuest?.();
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  return (
+    <div className={`rounded-xl border px-4 py-3.5 ${style.bg}`}>
+      <div className="flex items-start justify-between gap-3 mb-1.5">
+        <div className="flex items-center gap-2">
+          <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${style.dot}`} />
+          <span className="text-sm font-semibold text-white">{item.topic}</span>
+        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <span className={`text-xs font-bold uppercase tracking-wide ${style.text}`}>
+            {item.priority}
+          </span>
+          <span className="text-xs text-slate-500 tabular-nums">~{item.estimated_weeks}w</span>
+        </div>
+      </div>
+      <p className="text-xs text-slate-400 leading-relaxed pl-4 mb-2">{item.justification}</p>
+      {analysisLogId && (
+        <div className="pl-4">
+          {started ? (
+            <span className="text-xs text-emerald-400">✓ Quest started</span>
+          ) : (
+            <button
+              onClick={handleStart}
+              disabled={starting}
+              className="text-xs text-indigo-400 hover:text-indigo-300 border border-indigo-500/30
+                         hover:border-indigo-400/50 px-2.5 py-1 rounded-lg
+                         disabled:opacity-50 transition-all duration-150"
+            >
+              {starting ? "…" : "Start Quest"}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // GapAnalysisView
 // ---------------------------------------------------------------------------
 interface Props {
   analysis: GapAnalysisResponse;
   jobTitle: string;
+  /**
+   * The GapAnalysisLog id and profile id — both required to enable
+   * "Start Quest" buttons on roadmap items. Optional for call sites
+   * that don't need the quest feature (existing call sites compile as-is).
+   */
+  analysisLogId?: string;
+  profileId?: string;
+  /** Callback fired after any quest is created, so the Quests tab can refresh. */
+  onStartQuest?: () => void;
 }
 
-export default function GapAnalysisView({ analysis, jobTitle }: Props) {
+export default function GapAnalysisView({ analysis, jobTitle, analysisLogId, profileId, onStartQuest }: Props) {
   const readinessStyle = READINESS_STYLE[analysis.readiness_band] ?? READINESS_STYLE["Developing"];
 
   // Build radar chart data — shorten long competency names to fit the chart
@@ -176,28 +259,15 @@ export default function GapAnalysisView({ analysis, jobTitle }: Props) {
           {sortedRoadmap.map((item, i) => {
             const style = PRIORITY_STYLE[item.priority] ?? PRIORITY_STYLE["Low"];
             return (
-              <div
+              <RoadmapItem
                 key={i}
-                className={`rounded-xl border px-4 py-3.5 ${style.bg}`}
-              >
-                <div className="flex items-start justify-between gap-3 mb-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${style.dot}`} />
-                    <span className="text-sm font-semibold text-white">{item.topic}</span>
-                  </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <span className={`text-xs font-bold uppercase tracking-wide ${style.text}`}>
-                      {item.priority}
-                    </span>
-                    <span className="text-xs text-slate-500 tabular-nums">
-                      ~{item.estimated_weeks}w
-                    </span>
-                  </div>
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed pl-4">
-                  {item.justification}
-                </p>
-              </div>
+                item={item}
+                style={style}
+                analysisLogId={analysisLogId}
+                profileId={profileId}
+                sourceRole={analysis.target_role}
+                onStartQuest={onStartQuest}
+              />
             );
           })}
         </div>
