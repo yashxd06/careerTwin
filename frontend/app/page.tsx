@@ -87,7 +87,7 @@ export default function DashboardPage() {
     setAnalysisState({ status: "loading" });
     try {
       const data = await analyzeGap({
-        candidate_id: session.profile_id,
+        candidate_id: session!.profile_id,
         target_job_id: selectedJob.id,
       });
       setAnalysisState({ status: "success", data });
@@ -150,7 +150,13 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      <main className="max-w-2xl mx-auto px-4 py-12">
+      <main className={
+        activeView === "quests" && profileComplete
+          ? "max-w-7xl mx-auto px-8 py-10"
+          : activeView === "profile" && profileComplete
+          ? "max-w-2xl mx-auto px-4 pt-0 pb-12"
+          : "max-w-2xl mx-auto px-4 py-12"
+      }>
         {/* ── Gate: real fetched profile has no skills yet ── */}
         {!profileComplete ? (
           <ProfileCompletionForm

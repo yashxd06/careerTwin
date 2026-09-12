@@ -21,6 +21,9 @@ class User(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     email: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     name: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    # Phase 7: preset image filenames only — path resolved on the frontend
+    avatar_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    banner_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

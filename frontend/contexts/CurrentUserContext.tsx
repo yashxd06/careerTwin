@@ -33,6 +33,8 @@ interface CurrentUserContextValue {
   logout: () => void;
   /** Call after a successful PUT /profiles to sync context with new skill data. */
   refreshProfile: () => Promise<void>;
+  /** Phase 7 — merge partial session fields (avatar_id, banner_id) into state + localStorage. */
+  updateSession: (partial: Partial<UserSession>) => void;
 }
 
 const CurrentUserContext = createContext<CurrentUserContextValue | null>(null);
@@ -95,9 +97,19 @@ export function CurrentUserProvider({
     await fetchProfile(session.profile_id);
   }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Phase 7 — merge partial fields into session state + localStorage without a full re-login. */
+  const updateSession = useCallback((partial: Partial<UserSession>) => {
+    setSession((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...partial };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
   return (
     <CurrentUserContext.Provider
-      value={{ session, profile, loading, login, logout, refreshProfile }}
+      value={{ session, profile, loading, login, logout, refreshProfile, updateSession }}
     >
       {children}
     </CurrentUserContext.Provider>

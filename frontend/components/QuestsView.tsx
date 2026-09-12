@@ -1,6 +1,22 @@
 "use client";
 
+/**
+ * QuestsView — Phase 8 themed version (card layout v2).
+ *
+ * Cards are now portrait-oriented in a 2-column grid, matching the reference:
+ *   large icon/seal centred at top → divider → bold title → meta → actions.
+ *
+ * ALL LOGIC IS UNCHANGED from Phase 6. Only styling was modified.
+ *
+ * Phase 9 hook: the bg-layer div is kept separate for a background-image drop-in.
+ */
+
 import { useEffect, useState, useCallback } from "react";
+import {
+  Scroll, Compass, Star, ChevronRight,
+  Clock, Target, Trophy, Flame, AlertTriangle, Loader2,
+  BookOpen, CheckCircle2, XCircle, MapPin,
+} from "lucide-react";
 import {
   getActiveQuests,
   getCompletedQuests,
@@ -13,42 +29,158 @@ import {
   type RecommendedQuestItem,
 } from "@/lib/api";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+// ─── Theme tokens ─────────────────────────────────────────────────────────────
 
-const PRIORITY_STYLE: Record<string, { dot: string; text: string; bg: string }> = {
-  Critical: { dot: "bg-red-400",    text: "text-red-400",    bg: "bg-red-400/10 border-red-400/25" },
-  High:     { dot: "bg-orange-400", text: "text-orange-400", bg: "bg-orange-400/10 border-orange-400/25" },
-  Medium:   { dot: "bg-yellow-400", text: "text-yellow-400", bg: "bg-yellow-400/10 border-yellow-400/25" },
-  Low:      { dot: "bg-slate-400",  text: "text-slate-400",  bg: "bg-slate-400/10 border-slate-400/20" },
-};
+const Q = {
+  boardBg:      "#0c1810",
+  cardBg:       "#f5edd8",          // warm parchment
+  cardBgAlt:    "#efe6cc",
+  cardBgDone:   "#e8f0e8",
+  gold:         "#c9a84c",
+  goldDark:     "#9a7a2a",
+  bronze:       "#a0714a",
+  parchment:    "#f5edd8",
+  teal:         "#2d6a5a",          // section / board accent
 
-function daysAgo(isoStr: string): string {
-  const diff = Date.now() - new Date(isoStr).getTime();
-  const days = Math.floor(diff / 86_400_000);
-  if (days === 0) return "today";
-  if (days === 1) return "1 day ago";
-  return `${days} days ago`;
+  textHeading:  "#2a1f0e",
+  textBody:     "#4a3c28",
+  textMuted:    "#8a7a5a",
+  textGold:     "#9a7a2a",
+
+  critical: { seal: "#8b1a1a", glow: "#e87a7a55", text: "#8b1a1a", border: "#c45a5a" },
+  high:     { seal: "#8b5a1a", glow: "#e8a56a55", text: "#7a4a10", border: "#c49a5a" },
+  medium:   { seal: "#7a6a10", glow: "#d4c45a55", text: "#5a4a10", border: "#b4a440" },
+  low:      { seal: "#2a5a3a", glow: "#5ab47a55", text: "#1a4a2a", border: "#4a9a6a" },
+} as const;
+
+// ─── Priority helpers ─────────────────────────────────────────────────────────
+
+type PriorityKey = "Critical" | "High" | "Medium" | "Low";
+type PriorityTokens = { seal: string; glow: string; text: string; border: string };
+
+function priorityTokens(p: string): PriorityTokens {
+  const map: Record<PriorityKey, PriorityTokens> = {
+    Critical: Q.critical, High: Q.high, Medium: Q.medium, Low: Q.low,
+  };
+  return map[p as PriorityKey] ?? Q.low;
 }
 
-function formatDate(isoStr: string | null): string {
-  if (!isoStr) return "—";
-  return new Date(isoStr).toLocaleDateString("en-US", {
-    month: "short", day: "numeric", year: "numeric",
-  });
+function PriorityIcon({ priority, size = 18 }: { priority: string; size?: number }) {
+  if (priority === "Critical") return <Flame size={size} />;
+  if (priority === "High")     return <AlertTriangle size={size} />;
+  if (priority === "Medium")   return <Target size={size} />;
+  return <Star size={size} />;
 }
 
-// ---------------------------------------------------------------------------
-// Progress note sub-component
-// ---------------------------------------------------------------------------
-function ProgressInput({
-  questId,
-  onSave,
-}: {
-  questId: string;
-  onSave: (updated: Quest) => void;
-}) {
+// ─── Large centred wax seal (top of card) ────────────────────────────────────
+
+function LargeWaxSeal({ priority }: { priority: string }) {
+  const tok = priorityTokens(priority);
+  return (
+    <div style={{
+      width: 68, height: 68,
+      borderRadius: "50%",
+      background: `radial-gradient(circle at 35% 30%, ${tok.seal}ff, ${tok.seal}bb)`,
+      border: `3px solid ${tok.border}`,
+      boxShadow: `0 4px 16px ${tok.glow}, inset 0 1px 3px rgba(255,255,255,0.15)`,
+      display: "flex", alignItems: "center", justifyContent: "center",
+      margin: "0 auto",
+    }}>
+      <span style={{ color: "rgba(255,255,255,0.9)" }}>
+        <PriorityIcon priority={priority} size={26} />
+      </span>
+    </div>
+  );
+}
+
+// ─── Trophy seal for completed ────────────────────────────────────────────────
+
+function TrophySeal() {
+  return (
+    <div style={{
+      width: 68, height: 68, borderRadius: "50%", margin: "0 auto",
+      background: "radial-gradient(circle at 35% 30%, #3a6a3a, #1a3a1a)",
+      border: "3px solid #4a9a6a",
+      boxShadow: "0 4px 16px rgba(74,154,106,0.35), inset 0 1px 3px rgba(255,255,255,0.1)",
+      display: "flex", alignItems: "center", justifyContent: "center",
+    }}>
+      <Trophy size={26} style={{ color: "#a0e0a0" }} />
+    </div>
+  );
+}
+
+// ─── Gold horizontal divider ──────────────────────────────────────────────────
+
+function CardDivider({ color = Q.gold }: { color?: string }) {
+  return (
+    <div style={{
+      width: "60%", height: 2, margin: "0.6rem auto",
+      background: `linear-gradient(to right, transparent, ${color}, transparent)`,
+      borderRadius: 2,
+    }} />
+  );
+}
+
+// ─── Corner SVG flourish ──────────────────────────────────────────────────────
+
+function Corner({ flip = false, fv = false }: { flip?: boolean; fv?: boolean }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
+      style={{
+        position: "absolute",
+        transform: `${flip ? "scaleX(-1)" : ""} ${fv ? "scaleY(-1)" : ""}`,
+        opacity: 0.45,
+      }}>
+      <path d="M2 14 L2 3 Q2 2 3 2 L14 2" stroke={Q.goldDark} strokeWidth="1.4"
+        fill="none" strokeLinecap="round"/>
+      <circle cx="2.5" cy="2.5" r="1.2" fill={Q.goldDark} />
+    </svg>
+  );
+}
+
+// ─── Portrait card shell ──────────────────────────────────────────────────────
+
+function PortraitCard({ children, bg = Q.cardBg }: { children: React.ReactNode; bg?: string }) {
+  return (
+    <div style={{
+      position: "relative",
+      background: bg,
+      border: `2px solid ${Q.gold}55`,
+      borderRadius: 16,
+      padding: "1.5rem 1.1rem 1rem",
+      display: "flex", flexDirection: "column",
+      minHeight: 280,
+      boxShadow: `0 4px 24px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.4)`,
+    }}>
+      {/* Corner flourishes */}
+      <div style={{ position: "absolute", top: 7, left: 7 }}><Corner /></div>
+      <div style={{ position: "absolute", top: 7, right: 7 }}><Corner flip /></div>
+      <div style={{ position: "absolute", bottom: 7, left: 7 }}><Corner fv /></div>
+      <div style={{ position: "absolute", bottom: 7, right: 7 }}><Corner flip fv /></div>
+      {children}
+    </div>
+  );
+}
+
+// ─── Reward placeholder ───────────────────────────────────────────────────────
+
+function RewardPlaceholder() {
+  return (
+    <div style={{
+      display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
+      fontSize: "0.62rem", color: Q.textMuted,
+      borderTop: `1px dashed ${Q.gold}44`,
+      paddingTop: "0.5rem", marginTop: "auto",
+    }}>
+      <BookOpen size={10} style={{ color: Q.goldDark, opacity: 0.6 }} />
+      <span>Reward: <em>Coming soon</em></span>
+    </div>
+  );
+}
+
+// ─── Progress logger ──────────────────────────────────────────────────────────
+
+function ProgressInput({ questId, onSave }: { questId: string; onSave: (q: Quest) => void }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -56,53 +188,43 @@ function ProgressInput({
   async function handleSave() {
     if (!note.trim()) return;
     setSaving(true);
-    try {
-      const updated = await addQuestProgress(questId, note.trim());
-      onSave(updated);
-      setNote("");
-      setOpen(false);
-    } finally {
-      setSaving(false);
-    }
+    try { const u = await addQuestProgress(questId, note.trim()); onSave(u); setNote(""); setOpen(false); }
+    finally { setSaving(false); }
   }
 
-  if (!open) {
-    return (
-      <button
-        onClick={() => setOpen(true)}
-        className="text-xs text-slate-400 hover:text-white border border-white/10
-                   hover:border-white/20 px-2.5 py-1 rounded-lg transition-all duration-150"
-      >
-        Log progress
-      </button>
-    );
-  }
+  if (!open) return (
+    <button onClick={() => setOpen(true)} style={{
+      fontSize: "0.65rem", padding: "0.3rem 0.6rem",
+      border: `1px solid ${Q.gold}55`, borderRadius: 6,
+      background: "transparent", color: Q.textBody, cursor: "pointer",
+    }}>
+      📜 Log
+    </button>
+  );
 
   return (
-    <div className="mt-3 space-y-2">
-      <textarea
-        autoFocus
-        rows={2}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        placeholder="What did you work on today?"
-        className="w-full px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-white
-                   text-xs placeholder-slate-500 resize-none
-                   focus:outline-none focus:ring-1 focus:ring-indigo-500"
-      />
-      <div className="flex gap-2">
-        <button
-          onClick={handleSave}
-          disabled={saving || !note.trim()}
-          className="text-xs px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500
-                     text-white disabled:opacity-50 transition-all duration-150"
-        >
-          {saving ? "Saving…" : "Save note"}
+    <div style={{ marginTop: "0.5rem", display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+      <textarea autoFocus rows={2} value={note} onChange={e => setNote(e.target.value)}
+        placeholder="What did you work on?"
+        style={{
+          width: "100%", padding: "0.4rem 0.6rem",
+          background: "rgba(0,0,0,0.07)", border: `1px solid ${Q.gold}44`,
+          borderRadius: 6, color: Q.textBody, fontSize: "0.68rem", resize: "none",
+          outline: "none", fontFamily: "inherit",
+        }} />
+      <div style={{ display: "flex", gap: "0.4rem" }}>
+        <button onClick={handleSave} disabled={saving || !note.trim()} style={{
+          fontSize: "0.65rem", padding: "0.25rem 0.6rem",
+          background: Q.gold + "33", border: `1px solid ${Q.gold}`,
+          borderRadius: 6, color: Q.textHeading, cursor: "pointer",
+          opacity: saving || !note.trim() ? 0.5 : 1,
+        }}>
+          {saving ? "…" : "Save"}
         </button>
-        <button
-          onClick={() => { setOpen(false); setNote(""); }}
-          className="text-xs px-3 py-1 rounded-lg text-slate-500 hover:text-white transition-colors"
-        >
+        <button onClick={() => { setOpen(false); setNote(""); }} style={{
+          fontSize: "0.65rem", padding: "0.25rem 0.5rem",
+          background: "transparent", border: "none", color: Q.textMuted, cursor: "pointer",
+        }}>
           Cancel
         </button>
       </div>
@@ -110,19 +232,23 @@ function ProgressInput({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Active quest card
-// ---------------------------------------------------------------------------
-function ActiveQuestCard({
-  quest,
-  onUpdated,
-}: {
-  quest: Quest;
-  onUpdated: (q: Quest) => void;
-}) {
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function daysAgo(s: string) {
+  const d = Math.floor((Date.now() - new Date(s).getTime()) / 86_400_000);
+  return d === 0 ? "today" : d === 1 ? "1 day ago" : `${d} days ago`;
+}
+function formatDate(s: string | null) {
+  if (!s) return "—";
+  return new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+// ─── Active quest portrait card ───────────────────────────────────────────────
+
+function ActiveQuestCard({ quest, onUpdated }: { quest: Quest; onUpdated: (q: Quest) => void }) {
   const [completing, setCompleting] = useState(false);
   const [abandoning, setAbandoning] = useState(false);
-  const style = PRIORITY_STYLE[quest.priority] ?? PRIORITY_STYLE["Low"];
+  const tok = priorityTokens(quest.priority);
 
   async function handleComplete() {
     setCompleting(true);
@@ -134,80 +260,105 @@ function ActiveQuestCard({
   }
 
   return (
-    <div className={`rounded-xl border px-5 py-4 ${style.bg}`}>
-      {/* Header */}
-      <div className="flex items-start justify-between gap-3 mb-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${style.dot}`} />
-          <span className="text-sm font-semibold text-white truncate">{quest.topic}</span>
-        </div>
-        <span className={`text-[11px] font-bold uppercase tracking-wide flex-shrink-0 ${style.text}`}>
+    <PortraitCard>
+      {/* Top: large seal */}
+      <LargeWaxSeal priority={quest.priority} />
+
+      {/* Priority pill */}
+      <div style={{ textAlign: "center", marginTop: "0.5rem" }}>
+        <span style={{
+          fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.1em",
+          textTransform: "uppercase", color: tok.text,
+          padding: "0.15rem 0.6rem", borderRadius: 10,
+          border: `1px solid ${tok.border}`, background: `${tok.seal}18`,
+        }}>
           {quest.priority}
         </span>
       </div>
 
-      <p className="text-xs text-slate-500 mb-1">
-        for <span className="text-slate-400">{quest.source_role}</span>
-      </p>
-      <p className="text-xs text-slate-500 mb-3">
-        Started {daysAgo(quest.started_at)} · Target: {quest.target_weeks}w
+      {/* Gold divider */}
+      <CardDivider />
+
+      {/* Title */}
+      <p style={{
+        fontFamily: "var(--font-cinzel), Georgia, serif",
+        fontSize: "0.85rem", fontWeight: 700,
+        color: Q.textHeading, textAlign: "center",
+        margin: "0 0 0.3rem", lineHeight: 1.3,
+      }}>
+        {quest.topic}
       </p>
 
-      {/* Progress notes */}
+      {/* Role + meta */}
+      <p style={{ fontSize: "0.65rem", color: Q.textMuted, textAlign: "center", margin: "0 0 0.2rem" }}>
+        <MapPin size={9} style={{ display: "inline", marginRight: 3 }} />
+        {quest.source_role}
+      </p>
+      <div style={{
+        display: "flex", justifyContent: "center", gap: "0.75rem",
+        fontSize: "0.62rem", color: Q.textMuted, marginBottom: "0.6rem",
+      }}>
+        <span><Clock size={9} style={{ display: "inline", marginRight: 2 }} />{daysAgo(quest.started_at)}</span>
+        <span><Target size={9} style={{ display: "inline", marginRight: 2 }} />{quest.target_weeks}w</span>
+      </div>
+
+      {/* Progress notes (last 2) */}
       {quest.progress_notes.length > 0 && (
-        <div className="mb-3 space-y-1.5 border-l-2 border-white/10 pl-3">
-          {quest.progress_notes.slice(-3).map((n, i) => (
-            <div key={i} className="text-xs text-slate-400">
-              <span className="text-slate-600">{new Date(n.timestamp).toLocaleDateString()} — </span>
+        <div style={{
+          borderLeft: `2px solid ${Q.gold}44`, paddingLeft: "0.5rem",
+          marginBottom: "0.6rem", display: "flex", flexDirection: "column", gap: "0.2rem",
+        }}>
+          {quest.progress_notes.slice(-2).map((n, i) => (
+            <p key={i} style={{ fontSize: "0.62rem", color: Q.textBody, margin: 0, lineHeight: 1.4 }}>
+              <span style={{ color: Q.textMuted }}>{new Date(n.timestamp).toLocaleDateString()} – </span>
               {n.note}
-            </div>
+            </p>
           ))}
-          {quest.progress_notes.length > 3 && (
-            <p className="text-[10px] text-slate-600">
-              +{quest.progress_notes.length - 3} earlier notes
+          {quest.progress_notes.length > 2 && (
+            <p style={{ fontSize: "0.58rem", color: Q.textMuted, margin: 0 }}>
+              +{quest.progress_notes.length - 2} more
             </p>
           )}
         </div>
       )}
 
-      {/* Actions */}
-      <div className="flex items-center gap-2 flex-wrap">
+      {/* Spacer pushes actions to bottom */}
+      <div style={{ flex: 1 }} />
+
+      {/* Action buttons */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", marginBottom: "0.6rem", justifyContent: "center" }}>
         <ProgressInput questId={quest.id} onSave={onUpdated} />
-        <button
-          onClick={handleComplete}
-          disabled={completing}
-          className="text-xs text-emerald-400 hover:text-emerald-300 border border-emerald-500/30
-                     hover:border-emerald-400/50 px-2.5 py-1 rounded-lg
-                     disabled:opacity-50 transition-all duration-150"
-        >
-          {completing ? "…" : "Mark complete"}
+        <button onClick={handleComplete} disabled={completing} style={{
+          fontSize: "0.65rem", padding: "0.3rem 0.6rem",
+          border: "1px solid #4a9a6a88", borderRadius: 6,
+          background: "#4a9a6a18", color: "#2a6a3a",
+          cursor: "pointer", opacity: completing ? 0.5 : 1,
+          display: "flex", alignItems: "center", gap: 3,
+        }}>
+          <CheckCircle2 size={10} />{completing ? "…" : "Complete"}
         </button>
-        <button
-          onClick={handleAbandon}
-          disabled={abandoning}
-          className="text-xs text-slate-600 hover:text-slate-400 transition-colors duration-150"
-        >
-          {abandoning ? "…" : "Abandon"}
+        <button onClick={handleAbandon} disabled={abandoning} style={{
+          fontSize: "0.65rem", padding: "0.3rem 0.5rem",
+          background: "transparent", border: "none",
+          color: Q.textMuted, cursor: "pointer", opacity: abandoning ? 0.5 : 1,
+          display: "flex", alignItems: "center", gap: 3,
+        }}>
+          <XCircle size={10} />{abandoning ? "…" : "Abandon"}
         </button>
       </div>
-    </div>
+
+      <RewardPlaceholder />
+    </PortraitCard>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Recommended quest card
-// ---------------------------------------------------------------------------
+// ─── Recommended quest portrait card ─────────────────────────────────────────
+
 function RecommendedQuestCard({
-  item,
-  profileId,
-  onStarted,
-}: {
-  item: RecommendedQuestItem;
-  profileId: string;
-  onStarted: (q: Quest) => void;
-}) {
+  item, profileId, onStarted,
+}: { item: RecommendedQuestItem; profileId: string; onStarted: (q: Quest) => void }) {
   const [starting, setStarting] = useState(false);
-  const style = PRIORITY_STYLE[item.priority] ?? PRIORITY_STYLE["Low"];
+  const tok = priorityTokens(item.priority);
 
   async function handleStart() {
     setStarting(true);
@@ -215,55 +366,208 @@ function RecommendedQuestCard({
       const quest = await createQuest({
         profile_id: profileId,
         source_analysis_log_id: item.source_analysis_log_id,
-        topic: item.topic,
-        source_role: item.source_role,
-        priority: item.priority,
-        target_weeks: item.target_weeks,
+        topic: item.topic, source_role: item.source_role,
+        priority: item.priority, target_weeks: item.target_weeks,
         justification: item.justification,
       });
       onStarted(quest);
-    } finally {
-      setStarting(false);
-    }
+    } finally { setStarting(false); }
   }
 
   return (
-    <div className="rounded-xl border border-white/10 bg-white/5 px-5 py-4">
-      <div className="flex items-start justify-between gap-3 mb-1">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${style.dot}`} />
-          <span className="text-sm font-semibold text-white truncate">{item.topic}</span>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <span className={`text-[11px] font-bold uppercase tracking-wide ${style.text}`}>
-            {item.priority}
-          </span>
-          <span className="text-xs text-slate-500">~{item.target_weeks}w</span>
-        </div>
+    <PortraitCard bg={Q.cardBgAlt}>
+      {/* Compass icon at top instead of wax seal for recommended */}
+      <div style={{
+        width: 68, height: 68, borderRadius: "50%", margin: "0 auto",
+        background: `radial-gradient(circle at 35% 30%, ${Q.teal}dd, ${Q.teal}88)`,
+        border: `3px solid ${Q.gold}88`,
+        boxShadow: `0 4px 16px ${Q.gold}33, inset 0 1px 3px rgba(255,255,255,0.15)`,
+        display: "flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <Compass size={28} style={{ color: Q.parchment }} />
       </div>
-      <p className="text-xs text-slate-500 mb-2">
-        from <span className="text-slate-400">{item.source_role}</span>
+
+      {/* Priority pill */}
+      <div style={{ textAlign: "center", marginTop: "0.5rem" }}>
+        <span style={{
+          fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.1em",
+          textTransform: "uppercase", color: tok.text,
+          padding: "0.15rem 0.6rem", borderRadius: 10,
+          border: `1px solid ${tok.border}`, background: `${tok.seal}18`,
+        }}>
+          {item.priority}
+        </span>
+        <span style={{ fontSize: "0.6rem", color: Q.textMuted, marginLeft: "0.4rem" }}>
+          ~{item.target_weeks}w
+        </span>
+      </div>
+
+      <CardDivider />
+
+      {/* Title */}
+      <p style={{
+        fontFamily: "var(--font-cinzel), Georgia, serif",
+        fontSize: "0.85rem", fontWeight: 700,
+        color: Q.textHeading, textAlign: "center",
+        margin: "0 0 0.3rem", lineHeight: 1.3,
+      }}>
+        {item.topic}
       </p>
-      <p className="text-xs text-slate-500 leading-relaxed mb-3">{item.justification}</p>
-      <button
-        onClick={handleStart}
-        disabled={starting}
-        className="text-xs px-3 py-1.5 rounded-lg bg-indigo-600/80 hover:bg-indigo-500
-                   text-white font-medium disabled:opacity-50
-                   transition-all duration-150 active:scale-[0.98]"
-      >
-        {starting ? "Starting…" : "Start Quest →"}
+
+      {/* Source role */}
+      <p style={{ fontSize: "0.65rem", color: Q.textMuted, textAlign: "center", margin: "0 0 0.5rem" }}>
+        <MapPin size={9} style={{ display: "inline", marginRight: 3 }} />
+        {item.source_role}
+      </p>
+
+      {/* Justification */}
+      <p style={{
+        fontSize: "0.68rem", color: Q.textBody, lineHeight: 1.5,
+        textAlign: "center", margin: "0 0 0.75rem",
+      }}>
+        {item.justification}
+      </p>
+
+      <div style={{ flex: 1 }} />
+
+      {/* Accept button */}
+      <button onClick={handleStart} disabled={starting} style={{
+        width: "100%", padding: "0.5rem",
+        background: `linear-gradient(135deg, ${Q.teal}cc, ${Q.teal}88)`,
+        border: `1px solid ${Q.gold}88`,
+        borderRadius: 8, color: Q.parchment, cursor: "pointer",
+        fontFamily: "var(--font-cinzel), Georgia, serif",
+        fontSize: "0.72rem", fontWeight: 600, letterSpacing: "0.05em",
+        opacity: starting ? 0.6 : 1,
+        display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+        marginBottom: "0.6rem",
+      }}>
+        <Scroll size={12} style={{ color: Q.gold }} />
+        {starting ? "Starting…" : "Accept Quest"}
       </button>
+
+      <RewardPlaceholder />
+    </PortraitCard>
+  );
+}
+
+// ─── Completed quest portrait card ───────────────────────────────────────────
+
+function CompletedQuestCard({ quest }: { quest: Quest }) {
+  return (
+    <PortraitCard bg={Q.cardBgDone}>
+      <TrophySeal />
+
+      <div style={{ textAlign: "center", marginTop: "0.5rem" }}>
+        <span style={{
+          fontSize: "0.58rem", fontWeight: 700, letterSpacing: "0.08em",
+          textTransform: "uppercase", color: "#2a6a3a",
+          padding: "0.15rem 0.6rem", borderRadius: 10,
+          border: "1px solid #4a9a6a66", background: "#4a9a6a18",
+          display: "inline-flex", alignItems: "center", gap: 3,
+        }}>
+          <CheckCircle2 size={9} /> Done
+        </span>
+      </div>
+
+      <CardDivider color="#4a9a6a" />
+
+      <p style={{
+        fontFamily: "var(--font-cinzel), Georgia, serif",
+        fontSize: "0.85rem", fontWeight: 700,
+        color: Q.textHeading, textAlign: "center",
+        margin: "0 0 0.3rem", lineHeight: 1.3,
+      }}>
+        {quest.topic}
+      </p>
+
+      <p style={{ fontSize: "0.65rem", color: Q.textMuted, textAlign: "center", margin: "0 0 0.2rem" }}>
+        <MapPin size={9} style={{ display: "inline", marginRight: 3 }} />
+        {quest.source_role}
+      </p>
+
+      <p style={{
+        fontSize: "0.62rem", color: Q.textMuted, textAlign: "center",
+        marginTop: "0.3rem",
+      }}>
+        Completed {formatDate(quest.completed_at)}
+      </p>
+
+      <div style={{ flex: 1 }} />
+      <RewardPlaceholder />
+    </PortraitCard>
+  );
+}
+
+// ─── 2-column card grid ───────────────────────────────────────────────────────
+
+function CardGrid({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{
+      display: "grid",
+      gridTemplateColumns: "repeat(3, 1fr)",
+      gap: "1.25rem",
+    }}>
+      {children}
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// QuestsView — main component
-// ---------------------------------------------------------------------------
-interface Props {
-  profileId: string;
+// ─── Empty state (full width) ─────────────────────────────────────────────────
+
+function EmptyState({ text }: { text: string }) {
+  return (
+    <div style={{
+      gridColumn: "1 / -1",
+      background: Q.gold + "12",
+      border: `1px dashed ${Q.gold}44`,
+      borderRadius: 12, padding: "1.75rem",
+      textAlign: "center",
+      fontFamily: "var(--font-cinzel), Georgia, serif",
+      fontSize: "0.78rem", color: Q.textMuted,
+    }}>
+      {text}
+    </div>
+  );
 }
+
+// ─── Section heading ──────────────────────────────────────────────────────────
+
+function SectionHeading({ icon, title, subtitle }: {
+  icon: React.ReactNode; title: string; subtitle?: string;
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.75rem" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+        <span style={{ color: Q.gold, display: "flex" }}>{icon}</span>
+        <h2 style={{
+          fontFamily: "var(--font-cinzel), Georgia, serif",
+          fontSize: "1rem", fontWeight: 700,
+          color: "#e8dcc8", letterSpacing: "0.05em", margin: 0,
+        }}>
+          {title}
+        </h2>
+      </div>
+      {subtitle && <span style={{ fontSize: "0.67rem", color: "#6b7f6a" }}>{subtitle}</span>}
+    </div>
+  );
+}
+
+function GoldDivider() {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 1.1rem" }}>
+      <div style={{ flex: 1, height: 1, background: "linear-gradient(to right, transparent, rgba(201,168,76,0.3))" }} />
+      <span style={{ color: "#c9a84c", fontSize: 10 }}>✦</span>
+      <div style={{ flex: 1, height: 1, background: "linear-gradient(to left, transparent, rgba(201,168,76,0.3))" }} />
+    </div>
+  );
+}
+
+
+
+// ─── Main QuestsView ─────────────────────────────────────────────────────────
+
+interface Props { profileId: string; }
 
 export default function QuestsView({ profileId }: Props) {
   const [activeQuests, setActiveQuests] = useState<Quest[]>([]);
@@ -274,73 +578,70 @@ export default function QuestsView({ profileId }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    setLoading(true); setError(null);
     try {
       const [active, recs, completed] = await Promise.all([
         getActiveQuests(profileId),
         getRecommendedQuests(profileId),
         getCompletedQuests(profileId),
       ]);
-      setActiveQuests(active);
-      setRecommended(recs);
-      setCompletedQuests(completed);
+      setActiveQuests(active); setRecommended(recs); setCompletedQuests(completed);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load quests.");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }, [profileId]);
 
   useEffect(() => { load(); }, [load]);
 
-  // Called when a quest is updated (progress/complete/abandon) — patch local state
   function handleQuestUpdated(updated: Quest) {
     if (updated.status === "active") {
-      setActiveQuests((prev) =>
-        prev.map((q) => (q.id === updated.id ? updated : q))
-      );
+      setActiveQuests(prev => prev.map(q => q.id === updated.id ? updated : q));
     } else {
-      // Remove from active, add to completed if appropriate, refresh recommended
-      setActiveQuests((prev) => prev.filter((q) => q.id !== updated.id));
-      if (updated.status === "completed") {
-        setCompletedQuests((prev) => [updated, ...prev]);
-      }
-      // Refresh recommended since topic is now excluded
+      setActiveQuests(prev => prev.filter(q => q.id !== updated.id));
+      if (updated.status === "completed") setCompletedQuests(prev => [updated, ...prev]);
       getRecommendedQuests(profileId).then(setRecommended).catch(() => {});
     }
   }
 
-  // Called when a new quest is started from Recommended
   function handleQuestStarted(quest: Quest) {
-    setActiveQuests((prev) => [...prev, quest]);
-    setRecommended((prev) =>
-      prev.filter((r) => r.topic.toLowerCase() !== quest.topic.toLowerCase())
-    );
+    setActiveQuests(prev => [...prev, quest]);
+    setRecommended(prev => prev.filter(r => r.topic.toLowerCase() !== quest.topic.toLowerCase()));
   }
 
+  // Loading
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 gap-3">
-        <div className="w-7 h-7 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm text-slate-400">Loading quests…</p>
+      <div style={{
+        display: "flex", flexDirection: "column", alignItems: "center",
+        justifyContent: "center", padding: "5rem 0", gap: "0.75rem",
+      }}>
+        <Loader2 size={28} style={{ color: "#c9a84c", animation: "spin 1s linear infinite" }} />
+        <p style={{ fontFamily: "var(--font-cinzel), Georgia, serif", fontSize: "0.82rem", color: "#6b7f6a" }}>
+          Consulting the quest board…
+        </p>
+        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
     );
   }
 
+  // Error
   if (error) {
     return (
-      <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-5 py-4 flex items-start gap-3">
-        <span className="text-red-400 text-lg">✕</span>
-        <div>
-          <p className="text-sm font-semibold text-red-400">Failed to load quests</p>
-          <p className="text-xs text-red-400/70 mt-1">{error}</p>
+      <div style={{
+        background: "rgba(139,26,26,0.12)", border: "1px solid rgba(139,26,26,0.4)",
+        borderRadius: 12, padding: "1rem 1.25rem",
+        display: "flex", alignItems: "flex-start", gap: "0.75rem",
+      }}>
+        <XCircle size={18} style={{ color: "#e87a7a", flexShrink: 0 }} />
+        <div style={{ flex: 1 }}>
+          <p style={{ fontSize: "0.85rem", fontWeight: 600, color: "#e87a7a", margin: 0 }}>Failed to load quests</p>
+          <p style={{ fontSize: "0.72rem", color: "rgba(232,122,122,0.7)", marginTop: 4 }}>{error}</p>
         </div>
-        <button
-          onClick={load}
-          className="ml-auto text-xs text-red-400 hover:text-white border border-red-500/30
-                     hover:border-red-400 px-3 py-1.5 rounded-lg transition-all duration-150"
-        >
+        <button onClick={load} style={{
+          fontSize: "0.72rem", padding: "0.35rem 0.8rem",
+          border: "1px solid rgba(139,26,26,0.5)", borderRadius: 8,
+          background: "transparent", color: "#e87a7a", cursor: "pointer",
+        }}>
           Retry
         </button>
       </div>
@@ -348,108 +649,116 @@ export default function QuestsView({ profileId }: Props) {
   }
 
   return (
-    <div className="space-y-10">
-      {/* ── Section 1: Active Quests ── */}
-      <section>
-        <h2 className="text-lg font-semibold text-white mb-4">Active Quests</h2>
-        {activeQuests.length === 0 ? (
-          <div className="rounded-xl bg-white/5 border border-white/10 px-6 py-8 text-center">
-            <p className="text-sm text-slate-400">
-              No active quests yet — start one from your recommendations below.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {activeQuests.map((q) => (
-              <ActiveQuestCard key={q.id} quest={q} onUpdated={handleQuestUpdated} />
-            ))}
-          </div>
-        )}
-      </section>
+    <div style={{ position: "relative", minHeight: "60vh" }}>
+      {/* Phase 9 hook — background layer (solid radial for now, image goes here) */}
+      <div style={{
+        position: "absolute", inset: "-1.5rem",
+        background: "radial-gradient(ellipse at 50% 0%, rgba(20,50,25,0.55) 0%, transparent 70%)",
+        pointerEvents: "none", zIndex: 0,
+      }} />
 
-      {/* ── Section 2: Recommended ── */}
-      <section>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-white">Recommended</h2>
-          <span className="text-xs text-slate-500">
-            From your last 3 analyses · deduped by topic
-          </span>
+      <div style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: "column", gap: "2.25rem" }}>
+
+        {/* Board title */}
+        <div style={{ textAlign: "center" }}>
+          <h1 style={{
+            fontFamily: "var(--font-cinzel), Georgia, serif",
+            fontSize: "1.35rem", fontWeight: 700,
+            color: "#e8dcc8", letterSpacing: "0.08em", margin: 0,
+            textShadow: "0 0 20px rgba(201,168,76,0.3)",
+          }}>
+            ⚔ Quest Board ⚔
+          </h1>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: "0.5rem" }}>
+            <div style={{ flex: 1, height: 1, background: "linear-gradient(to right, transparent, rgba(201,168,76,0.35))" }} />
+            <span style={{ color: "#c9a84c", fontSize: 10 }}>✦ ✦ ✦</span>
+            <div style={{ flex: 1, height: 1, background: "linear-gradient(to left, transparent, rgba(201,168,76,0.35))" }} />
+          </div>
         </div>
-        {recommended.length === 0 ? (
-          <div className="rounded-xl bg-white/5 border border-white/10 px-6 py-8 text-center">
-            <p className="text-sm text-slate-400">
-              {activeQuests.length > 0
-                ? "All recommended topics are already in your active or completed quests."
-                : "Run a gap analysis first to generate recommendations."}
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {recommended.map((item) => (
-              <RecommendedQuestCard
-                key={`${item.source_analysis_log_id}-${item.topic}`}
-                item={item}
-                profileId={profileId}
-                onStarted={handleQuestStarted}
-              />
-            ))}
-          </div>
-        )}
-      </section>
 
-      {/* ── Section 3: Completed (toggle) ── */}
-      <section>
-        <button
-          onClick={() => setShowCompleted((v) => !v)}
-          className="flex items-center gap-2 text-sm text-slate-500 hover:text-slate-300
-                     transition-colors duration-150"
-        >
-          <svg
-            className={`w-4 h-4 transition-transform duration-200 ${showCompleted ? "rotate-90" : ""}`}
-            fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="m9 18 6-6-6-6" />
-          </svg>
-          {showCompleted ? "Hide" : "View"} completed quests
-          {completedQuests.length > 0 && (
-            <span className="ml-1 text-xs text-slate-600">({completedQuests.length})</span>
-          )}
-        </button>
-
-        {showCompleted && (
-          <div className="mt-4 space-y-3">
-            {completedQuests.length === 0 ? (
-              <p className="text-sm text-slate-500 pl-1">No completed quests yet.</p>
-            ) : (
-              completedQuests.map((q) => (
-                <div
-                  key={q.id}
-                  className="rounded-xl border border-white/10 bg-white/5 px-5 py-4"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-white truncate mb-0.5">
-                        {q.topic}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        for {q.source_role}
-                      </p>
-                    </div>
-                    <div className="text-right flex-shrink-0">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium
-                                       text-emerald-400 bg-emerald-400/10 border border-emerald-400/25
-                                       px-2 py-0.5 rounded-full">
-                        ✓ Done
-                      </span>
-                      <p className="text-xs text-slate-600 mt-1">{formatDate(q.completed_at)}</p>
-                    </div>
-                  </div>
-                </div>
+        {/* ── Active Quests ───────────────────────────────────────────── */}
+        <section>
+          <SectionHeading icon={<Scroll size={17} />} title="Active Quests" />
+          <GoldDivider />
+          <CardGrid>
+            {activeQuests.length === 0
+              ? <EmptyState text="No active quests yet — accept one from the recommendations below." />
+              : activeQuests.map(q => (
+                <ActiveQuestCard key={q.id} quest={q} onUpdated={handleQuestUpdated} />
               ))
+            }
+          </CardGrid>
+        </section>
+
+        {/* ── Recommended ─────────────────────────────────────────────── */}
+        <section>
+          <SectionHeading
+            icon={<Compass size={17} />}
+            title="Recommended Quests"
+            subtitle="From your last 3 analyses · deduped by topic"
+          />
+          <GoldDivider />
+          <CardGrid>
+            {recommended.length === 0
+              ? <EmptyState text={
+                  activeQuests.length > 0
+                    ? "All recommended topics are already active or completed."
+                    : "Run a gap analysis first to generate quest recommendations."
+                } />
+              : recommended.map(item => (
+                <RecommendedQuestCard
+                  key={`${item.source_analysis_log_id}-${item.topic}`}
+                  item={item} profileId={profileId} onStarted={handleQuestStarted}
+                />
+              ))
+            }
+          </CardGrid>
+        </section>
+
+        {/* ── Completed (toggle) ───────────────────────────────────────── */}
+        <section>
+          <button
+            onClick={() => setShowCompleted(v => !v)}
+            style={{
+              display: "flex", alignItems: "center", gap: "0.5rem",
+              background: "transparent", border: "none", cursor: "pointer",
+              fontFamily: "var(--font-cinzel), Georgia, serif",
+              fontSize: "0.88rem", letterSpacing: "0.04em",
+              color: showCompleted ? "#e8dcc8" : "#6b7f6a",
+            }}
+          >
+            <Trophy size={16} style={{ color: "#c9a84c" }} />
+            {showCompleted ? "Hide" : "View"} Completed Quests
+            {completedQuests.length > 0 && (
+              <span style={{
+                fontSize: "0.62rem", color: "#c9a84c",
+                background: "rgba(201,168,76,0.12)", border: "1px solid rgba(201,168,76,0.3)",
+                borderRadius: 10, padding: "0.1rem 0.45rem",
+              }}>
+                {completedQuests.length}
+              </span>
             )}
-          </div>
-        )}
-      </section>
+            <ChevronRight size={14} style={{
+              color: "#6b7f6a",
+              transform: showCompleted ? "rotate(90deg)" : "none",
+              transition: "transform 0.2s",
+            }} />
+          </button>
+
+          {showCompleted && (
+            <div style={{ marginTop: "1rem" }}>
+              <GoldDivider />
+              <CardGrid>
+                {completedQuests.length === 0
+                  ? <EmptyState text="No completed quests yet." />
+                  : completedQuests.map(q => <CompletedQuestCard key={q.id} quest={q} />)
+                }
+              </CardGrid>
+            </div>
+          )}
+        </section>
+
+      </div>
     </div>
   );
 }

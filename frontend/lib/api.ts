@@ -39,6 +39,10 @@ export interface UserSession {
   profile_id: string;
   email: string;
   name: string | null;
+  /** Phase 7 — preset filename (e.g. "pfp2.jpg"). Null = use app default. */
+  avatar_id: string | null;
+  /** Phase 7 — preset filename (e.g. "blue-gothic.webp"). Null = use app default. */
+  banner_id: string | null;
 }
 
 export interface ProfileResponse {
@@ -146,6 +150,22 @@ export async function updateProfile(
 ): Promise<ProfileResponse> {
   return apiFetch<ProfileResponse>(`/api/v1/profiles/${profileId}`, {
     method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+// Phase 7 — update preset avatar / banner selection
+export interface AppearanceUpdateRequest {
+  avatar_id?: string | null;
+  banner_id?: string | null;
+}
+
+export async function updateAppearance(
+  userId: string,
+  payload: AppearanceUpdateRequest
+): Promise<UserSession> {
+  return apiFetch<UserSession>(`/api/v1/users/${userId}/appearance`, {
+    method: "PATCH",
     body: JSON.stringify(payload),
   });
 }

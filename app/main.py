@@ -17,10 +17,15 @@ async def lifespan(app: FastAPI):
     # --- DB table initialisation ---
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        
         # create_all only creates missing tables — it does NOT alter existing ones.
+        await conn.run_sync(Base.metadata.create_all)
+        
         # Add the name column idempotently here so it works on already-provisioned DBs.
         await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS name VARCHAR"))
-        await conn.run_sync(Base.metadata.create_all)
+        # Phase 7: preset avatar/banner filename columns (store id only, path resolved on frontend)
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_id VARCHAR"))
+        await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS banner_id VARCHAR"))
     print("Database tables created / verified.")
 
     # --- Dataset loading (unchanged) ---

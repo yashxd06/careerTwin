@@ -142,6 +142,14 @@ class UserSessionSchema(BaseModel):
     profile_id: str
     email: str
     name: Optional[str]
+    # Phase 7: nullable preset filenames; None = use frontend default
+    avatar_id: Optional[str] = None
+    banner_id: Optional[str] = None
+
+
+class UserAppearanceRequest(BaseModel):
+    avatar_id: Optional[str] = None
+    banner_id: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------

@@ -1,7 +1,7 @@
+import os
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 
-
-DATABASE_URL = "postgresql+asyncpg://career_user:career_password@localhost:5432/career_os"
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+asyncpg://career_user:career_password@localhost:5432/career_os")
 
 engine = create_async_engine(
     DATABASE_URL,

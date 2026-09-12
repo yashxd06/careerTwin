@@ -1,5 +1,7 @@
 import asyncio
 import os
+from dotenv import load_dotenv
+load_dotenv()
 from google.genai import types
 from google import genai
 from google.genai import types
@@ -18,7 +20,10 @@ async def get_embeddings_with_retry(client, text):
     return await client.aio.models.embed_content(
         model='gemini-embedding-001',
         contents=text,
-        config=types.EmbedContentConfig(output_dimensionality=768)
+        config=types.EmbedContentConfig(
+            output_dimensionality=768,
+            task_type="RETRIEVAL_DOCUMENT"
+        )
     )
 
 async def main():
