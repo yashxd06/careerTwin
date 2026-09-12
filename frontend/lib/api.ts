@@ -290,3 +290,116 @@ export async function abandonQuest(questId: string): Promise<Quest> {
     method: "PATCH",
   });
 }
+
+// ---------------------------------------------------------------------------
+// Mock Interview types
+// ---------------------------------------------------------------------------
+
+export type QuestionType = "mcq" | "fill_blank" | "code_mcq" | "code_fill_blank";
+
+export interface InterviewQuestion {
+  id: string;
+  type: QuestionType;
+  skill: string;
+  prompt: string;
+  codeSnippet: string | null;
+  options: string[] | null;
+  correctIndex: number | null;
+  acceptedAnswers: string[] | null;
+  marks: number;
+}
+
+export interface MockInterviewAttempt {
+  id: string;
+  profile_id: string;
+  skill: string;
+  status: "in_progress" | "completed";
+  questions: InterviewQuestion[] | null;
+  answers: Record<string, string> | null;
+  current_question_index: number;
+  score: number | null;
+  grading_result: GradingResponse | null;
+  created_at: string;
+  completed_at: string | null;
+}
+
+export interface GradingResultItem {
+  id: string;
+  userAnswer: string;
+  isCorrect: boolean;
+  correctAnswer: string;
+  explanation: string;
+}
+
+export interface GradingResponse {
+  totalScore: number;
+  results: GradingResultItem[];
+}
+
+export interface PastScoreItem {
+  skill: string;
+  score: number;
+  total_questions?: number;
+  completed_at: string;
+}
+
+// ---------------------------------------------------------------------------
+// Mock Interview API functions
+// ---------------------------------------------------------------------------
+
+export async function generateInterview(
+  profileId: string,
+  skill: string,
+  difficulty: "beginner" | "intermediate" | "pro",
+  numQuestions: number
+): Promise<MockInterviewAttempt> {
+  return apiFetch<MockInterviewAttempt>("/api/v1/interview/generate", {
+    method: "POST",
+    body: JSON.stringify({
+      profile_id: profileId,
+      skill,
+      difficulty,
+      num_questions: numQuestions,
+    }),
+  });
+}
+
+export async function getInProgressAttempt(
+  profileId: string
+): Promise<MockInterviewAttempt | null> {
+  try {
+    return await apiFetch<MockInterviewAttempt>(
+      `/api/v1/interview/${profileId}/in-progress`
+    );
+  } catch {
+    // 404 = no in-progress attempt — normalise to null
+    return null;
+  }
+}
+
+export async function updateAttemptState(
+  attemptId: string,
+  answers: Record<string, string>,
+  currentQuestionIndex: number
+): Promise<MockInterviewAttempt> {
+  return apiFetch<MockInterviewAttempt>(`/api/v1/interview/${attemptId}/state`, {
+    method: "PATCH",
+    body: JSON.stringify({ answers, current_question_index: currentQuestionIndex }),
+  });
+}
+
+export async function submitAttempt(attemptId: string): Promise<GradingResponse> {
+  return apiFetch<GradingResponse>(`/api/v1/interview/${attemptId}/submit`, {
+    method: "POST",
+  });
+}
+
+export async function discardAttempt(attemptId: string): Promise<void> {
+  await apiFetch<void>(`/api/v1/interview/${attemptId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function getPastScores(profileId: string): Promise<PastScoreItem[]> {
+  return apiFetch<PastScoreItem[]>(`/api/v1/interview/${profileId}/past-scores`);
+}

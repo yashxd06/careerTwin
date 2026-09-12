@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.routers import analysis
-from app.api.v1 import profiles, users, quests
+from app.api.v1 import profiles, users, quests, interview
 from app.api.endpoints import recommend
 from app.services.dataset_service import load_all_valid_jobs
 from app.db.session import engine
@@ -54,3 +54,4 @@ app.include_router(profiles.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
 app.include_router(recommend.router, prefix="/api/v1")
 app.include_router(quests.router, prefix="/api/v1")
+app.include_router(interview.router, prefix="/api/v1")

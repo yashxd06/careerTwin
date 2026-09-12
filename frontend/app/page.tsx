@@ -8,6 +8,7 @@ import GapAnalysisView from "@/components/GapAnalysisView";
 import HistoryView from "@/components/HistoryView";
 import ProfilePage from "@/components/ProfilePage";
 import QuestsView from "@/components/QuestsView";
+import MockInterviewView from "@/components/MockInterviewView";
 import { analyzeGap, getRecommendations, type JobRecommendation, type GapAnalysisResponse } from "@/lib/api";
 
 type AnalysisState =
@@ -16,7 +17,7 @@ type AnalysisState =
   | { status: "success"; data: GapAnalysisResponse }
   | { status: "error"; message: string };
 
-type ActiveView = "recommendations" | "history" | "profile" | "quests";
+type ActiveView = "recommendations" | "history" | "profile" | "quests" | "interview";
 
 export default function DashboardPage() {
   const { session, profile, refreshProfile } = useCurrentUser();
@@ -83,7 +84,7 @@ export default function DashboardPage() {
   }
 
   async function handleAnalyse() {
-    if (!selectedJob) return;
+    if (!selectedJob || !session) return;
     setAnalysisState({ status: "loading" });
     try {
       const data = await analyzeGap({
@@ -103,6 +104,7 @@ export default function DashboardPage() {
     { id: "recommendations", label: "Roles" },
     { id: "history",         label: "History" },
     { id: "quests",          label: "Quests" },
+    { id: "interview",       label: "Interview" },
     { id: "profile",         label: "Profile" },
   ];
 
@@ -172,6 +174,9 @@ export default function DashboardPage() {
 
         ) : activeView === "quests" ? (
           <QuestsView profileId={session.profile_id} />
+
+        ) : activeView === "interview" ? (
+          <MockInterviewView profileId={session.profile_id} />
 
         ) : activeView === "profile" ? (
           <ProfilePage />

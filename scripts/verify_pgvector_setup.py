@@ -1,4 +1,13 @@
 import asyncio
+import os
+import sys
+
+# Ensure the project root is in sys.path
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+from dotenv import load_dotenv
+load_dotenv()
+
 from sqlalchemy import text
 from sqlalchemy.future import select
 

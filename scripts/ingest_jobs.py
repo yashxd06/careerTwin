@@ -1,10 +1,15 @@
 import asyncio
 import os
+import sys
+
+# Ensure the project root is in sys.path so app imports work when run as `python scripts/ingest_jobs.py`
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
 from dotenv import load_dotenv
 load_dotenv()
+
 from google.genai import types
 from google import genai
-from google.genai import types
 from tenacity import retry, wait_exponential, stop_after_attempt
 from sqlalchemy.future import select
 
